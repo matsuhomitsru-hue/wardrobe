@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171717">
+<title>WARDROBE</title>
+<style>
+:root{--bg:#f4f3f0;--ink:#171717;--muted:#777;--line:#deddd8;--card:#fff;--dark:#202020}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+header{padding:24px 20px 15px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);background:rgba(244,243,240,.96);position:sticky;top:0;z-index:5}
+.brand{font-size:19px;letter-spacing:.24em;font-weight:650}.sub{font-size:9px;letter-spacing:.18em;color:var(--muted);margin-top:5px}
+main{max-width:760px;margin:auto;padding:22px 16px 110px}
+h1{font-size:28px;letter-spacing:-.04em;margin:4px 0 6px;font-weight:650}.lead{font-size:12px;color:var(--muted);margin:0 0 20px}
+.stats{display:flex;gap:8px;margin:18px 0}.stat{background:#e9e8e3;padding:12px 14px;border-radius:12px;flex:1}.stat b{display:block;font-size:21px;font-weight:600}.stat span{font-size:10px;color:var(--muted);letter-spacing:.08em}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 20px}
+button,.button{border:0;border-radius:999px;background:var(--dark);color:white;padding:12px 17px;font-size:12px;font-weight:600;cursor:pointer}
+button.secondary{background:transparent;color:var(--ink);border:1px solid #c9c8c2}
+button:disabled{opacity:.35;cursor:not-allowed}
+.filters{display:flex;gap:7px;overflow:auto;padding:2px 0 12px;scrollbar-width:none}.filters button{white-space:nowrap;padding:9px 13px;background:transparent;color:#555;border:1px solid var(--line);font-size:11px}.filters button.active{background:#202020;color:white;border-color:#202020}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.item{background:var(--card);border-radius:14px;overflow:hidden;border:1px solid #e6e5e0;position:relative}
+.photo{aspect-ratio:4/5;background:#e7e6e1;display:flex;align-items:center;justify-content:center;overflow:hidden}.photo img{width:100%;height:100%;object-fit:cover}.placeholder{color:#999;text-align:center;font-size:11px}
+.info{padding:11px 11px 13px}.tag{font-size:9px;letter-spacing:.12em;color:#888}.name{font-size:13px;font-weight:650;margin:5px 0}.meta{font-size:10px;color:#888}
+.pick{position:absolute;top:9px;right:9px;width:27px;height:27px;border-radius:50%;background:rgba(255,255,255,.92);color:#222;padding:0;border:1px solid #ddd;font-size:14px}.pick.selected{background:#222;color:white;border-color:#222}
+.empty{border:1px dashed #c9c8c2;border-radius:14px;padding:36px 20px;text-align:center;color:#888;font-size:12px;line-height:1.8;grid-column:1/-1}
+nav{position:fixed;bottom:0;left:0;right:0;background:rgba(250,249,246,.96);border-top:1px solid var(--line);display:flex;justify-content:center;gap:0;padding:9px 8px calc(9px + env(safe-area-inset-bottom));z-index:8;backdrop-filter:blur(12px)}
+nav button{flex:1;max-width:180px;background:transparent;color:#777;border-radius:10px;padding:8px 4px;font-size:10px}nav button.active{color:#111;background:#e8e7e2}
+.panel{background:white;border:1px solid var(--line);border-radius:15px;padding:16px;margin:15px 0}
+label{display:block;font-size:11px;color:#555;margin:12px 0 6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #d8d7d1;border-radius:9px;background:#faf9f6;font-size:13px;color:#222}
+input[type=file]{padding:10px;font-size:11px}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.preview{width:100%;max-height:220px;object-fit:contain;background:#efeee9;border-radius:10px;margin-top:10px;display:none}
+.hidden{display:none!important}
+.look{background:#222;color:white;border-radius:15px;padding:17px;margin:12px 0}
+.look h3{margin:0 0 8px;font-size:17px}.look p{margin:5px 0;color:#ccc;font-size:12px;line-height:1.7}
+small.note{color:#888;font-size:10px;line-height:1.6;display:block;margin-top:10px}
+footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-top:35px}
+@media(min-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}main{padding-top:30px}.photo{aspect-ratio:4/4.5}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 01</div></header>
+<main>
+<section id="closetPage">
+  <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
+  <div class="stats"><div class="stat"><b id="totalCount">0</b><span>ITEMS</span></div><div class="stat"><b id="selectedCount">0</b><span>SELECTED</span></div><div class="stat"><b id="categoryCount">0</b><span>CATEGORIES</span></div></div>
+  <div class="actions"><button id="addBtn">＋ 服を登録する</button><button class="secondary" id="stylingBtn">選んだ服でコーデを組む</button></div>
+  <div class="filters" id="filters"></div>
+  <div class="grid" id="itemGrid"></div>
+</section>
+<section id="addPage" class="hidden">
+  <h1>Add item.</h1><p class="lead">写真を選んで、服の情報を登録します。</p>
+  <div class="panel">
+    <label>服の写真 *</label><input type="file" id="photoInput" accept="image/*" capture="environment">
+    <img id="preview" class="preview" alt="写真プレビュー">
+    <label>アイテム名 *</label><input id="itemName" placeholder="例：チャコールのジップジャケット">
+    <div class="formrow">
+      <div><label>カテゴリー</label><select id="itemCategory"><option>アウター</option><option>トップス</option><option>インナー</option><option>パンツ</option><option>シューズ</option><option>小物</option></select></div>
+      <div><label>色</label><input id="itemColor" placeholder="例：ブラック"></div>
+    </div>
+    <div class="formrow">
+      <div><label>ブランド（任意）</label><input id="itemBrand" placeholder="例：adidas"></div>
+      <div><label>季節</label><select id="itemSeason"><option>オールシーズン</option><option>春・秋</option><option>夏</option><option>冬</option></select></div>
+    </div>
+    <label>メモ（任意）</label><textarea id="itemMemo" rows="2" placeholder="シルエット、素材、サイズなど"></textarea>
+    <div class="actions"><button id="saveItem">登録する</button><button class="secondary" id="cancelAdd">キャンセル</button></div>
+    <small class="note">写真と登録情報は、この端末のブラウザ内に保存されます。別の端末とは同期されません。</small>
+  </div>
+</section>
+<section id="stylingPage" class="hidden">
+  <h1>Styling room.</h1><p class="lead">選択した服を使って組み合わせを考えよう。</p>
+  <div class="panel"><b style="font-size:13px">選択中のアイテム</b><div id="selectedItems" style="font-size:12px;color:#666;line-height:1.8;margin-top:8px">まだ選択されていません。</div>
+  <label>スタイル</label><select id="styleSelect"><option>モード</option><option>ストリート</option><option>きれいめ</option><option>カジュアル</option><option>おまかせ</option></select>
+  <label>シーン</label><select id="sceneSelect"><option>冬の休日</option><option>デート</option><option>仕事</option><option>飲み会</option></select>
+  <button id="makeLooks" style="margin-top:14px;width:100%">コーディネートを提案</button></div>
+  <div id="looks"></div>
+  <small class="note">現在は登録アイテムの組み合わせを表示する試作版です。次の段階でAI提案につなげます。</small>
+</section>
+<footer>WARDROBE / PRIVATE CLOSET</footer>
+</main>
+<nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button></nav>
+<script>
+const DB='wardrobe-db-v1', STORE='items'; let db, items=[], selected=new Set(), filter='すべて', photoData='';
+const categories=['すべて','アウター','トップス','インナー','パンツ','シューズ','小物'];
+function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function req(mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,mode),s=tx.objectStore(STORE),r=fn(s);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+async function refresh(){items=await req('readonly',s=>s.getAll());render()}
+function go(page){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='stylingPage')renderSelected()}
+function render(){document.getElementById('totalCount').textContent=items.length;document.getElementById('selectedCount').textContent=selected.size;document.getElementById('categoryCount').textContent=new Set(items.map(x=>x.category)).size;
+const fs=document.getElementById('filters');fs.innerHTML='';categories.forEach(c=>{const b=document.createElement('button');b.textContent=c;b.className=c===filter?'active':'';b.onclick=()=>{filter=c;render()};fs.appendChild(b)});
+const grid=document.getElementById('itemGrid');grid.innerHTML='';const shown=items.filter(x=>filter==='すべて'||x.category===filter);
+if(!shown.length){grid.innerHTML='<div class="empty">まだ服が登録されていません。<br>「＋ 服を登録する」から最初の1着を追加しよう。</div>';return}
+shown.forEach(x=>{const el=document.createElement('article');el.className='item';const img=document.createElement('img');img.src=x.photo;img.alt=x.name;const photo=document.createElement('div');photo.className='photo';photo.appendChild(img);const info=document.createElement('div');info.className='info';info.innerHTML=`<div class="tag">${esc(x.category)}${x.color?' / '+esc(x.color):''}</div><div class="name">${esc(x.name)}</div><div class="meta">${esc(x.brand||'ブランド未登録')}</div>`;const pick=document.createElement('button');pick.className='pick'+(selected.has(x.id)?' selected':'');pick.textContent=selected.has(x.id)?'✓':'＋';pick.onclick=()=>{selected.has(x.id)?selected.delete(x.id):selected.add(x.id);render()};el.append(photo,pick,info);grid.appendChild(el)})}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.getElementById('addBtn').onclick=()=>go('addPage');document.getElementById('stylingBtn').onclick=()=>go('stylingPage');document.getElementById('cancelAdd').onclick=()=>go('closetPage');
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.page));
+document.getElementById('photoInput').onchange=e=>{const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{photoData=reader.result;const p=document.getElementById('preview');p.src=photoData;p.style.display='block'};reader.readAsDataURL(f)};
+document.getElementById('saveItem').onclick=async()=>{const name=document.getElementById('itemName').value.trim();if(!photoData||!name){alert('写真とアイテム名を入力してください。');return}const item={id:crypto.randomUUID(),name,category:document.getElementById('itemCategory').value,color:document.getElementById('itemColor').value.trim(),brand:document.getElementById('itemBrand').value.trim(),season:document.getElementById('itemSeason').value,memo:document.getElementById('itemMemo').value.trim(),photo:photoData,created:Date.now()};await req('readwrite',s=>s.add(item));['itemName','itemColor','itemBrand','itemMemo','photoInput'].forEach(id=>document.getElementById(id).value='');photoData='';document.getElementById('preview').style.display='none';await refresh();go('closetPage')};
+function renderSelected(){const chosen=items.filter(x=>selected.has(x.id));document.getElementById('selectedItems').textContent=chosen.length?chosen.map(x=>`${x.category}：${x.name}`).join(' ／ '):'クローゼットから使いたい服の「＋」を押して選択してください。'}
+document.getElementById('makeLooks').onclick=()=>{const chosen=items.filter(x=>selected.has(x.id));const target=document.getElementById('looks');target.innerHTML='';if(!chosen.length){target.innerHTML='<div class="panel">先にクローゼットから服を選択してください。</div>';return}
+const groups=['LOOK 01 / CLEAN MODE','LOOK 02 / STREET MIX','LOOK 03 / LAYERED'];groups.forEach((g,i)=>{const div=document.createElement('div');div.className='look';const title=document.createElement('h3');title.textContent=g;const p=document.createElement('p');p.textContent=chosen.map(x=>x.name).join(' ＋ ')+(i===0?'。色数を絞ってすっきり。':i===1?'。シルエットにメリハリを。':'。レイヤードで奥行きを。');div.append(title,p);target.appendChild(div)})};
+openDB().then(async x=>{db=x;await refresh()}).catch(()=>alert('このブラウザでは保存機能を利用できません。SafariまたはChromeで開いてください。'));
+</script>
+</body></html>
