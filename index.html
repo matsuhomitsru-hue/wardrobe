@@ -44,13 +44,20 @@ input[type=file]{padding:10px;font-size:11px}
 .look-actions button{font-size:11px;padding:9px 13px}.look-actions .saved{background:#f2eee4;color:#222}
 .look-detail{border-top:1px solid #555;margin-top:12px;padding-top:10px}.look-detail summary{font-size:11px;color:#ddd;cursor:pointer}.look-detail[open] summary{margin-bottom:8px}
 .fav-panel{margin-top:20px}.fav-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}.fav-card b{font-size:12px}.fav-card p{font-size:11px;color:#777;margin:5px 0}
+.lookbook-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lookbook-card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.lookbook-card img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#e9e8e3}
+.lookbook-body{padding:12px}.lookbook-body h3{font-size:14px;margin:0 0 6px}.lookbook-meta{font-size:10px;color:#888;margin-bottom:8px}
+.lookbook-body textarea{min-height:64px;font-size:11px;margin:6px 0}
+.lookbook-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.lookbook-actions button{font-size:10px;padding:9px 11px}
+@media(min-width:600px){.lookbook-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 small.note{color:#888;font-size:10px;line-height:1.6;display:block;margin-top:10px}
 footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-top:35px}
 @media(min-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}main{padding-top:30px}.photo{aspect-ratio:4/4.5}}
 </style>
 </head>
 <body>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 09</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 10</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -90,9 +97,19 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <div class="fav-panel"><h2 style="font-size:17px">Saved looks.</h2><div id="favorites"></div></div>
   <small class="note">選択した服の情報をWARDROBE AIに送り、手持ちのアイテムだけで3パターン提案します。生成画像とお気に入りはこの端末のブラウザ内に保存されます。</small>
 </section>
+<section id="lookbookPage" class="hidden">
+  <h1>My lookbook.</h1>
+  <p class="lead">お気に入りのコーデと、生成した着用イメージをまとめて保存。</p>
+  <div class="stats">
+    <div class="stat"><b id="lookbookCount">0</b><span>SAVED LOOKS</span></div>
+    <div class="stat"><b id="lookbookImageCount">0</b><span>IMAGES</span></div>
+  </div>
+  <div id="lookbookGrid" class="lookbook-grid"></div>
+  <small class="note">保存データと画像はこの端末のブラウザ内に保存されます。ブラウザのデータを消去すると失われる場合があります。</small>
+</section>
 <footer>WARDROBE / PRIVATE CLOSET</footer>
 </main>
-<nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button></nav>
+<nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button><button data-page="lookbookPage">▤<br>LOOKBOOK</button></nav>
 <script>
 let usageData=null;
 const DB='wardrobe-db-v1', STORE='items', IMAGE_STORE='generatedImages', FAV_KEY='wardrobe-favorites-v1'; let db, items=[], selected=new Set(), filter='すべて', photoData='', editing=null, favorites=JSON.parse(localStorage.getItem(FAV_KEY)||'[]');
@@ -109,7 +126,7 @@ function openDB(){return new Promise((resolve,reject)=>{
 function req(mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,mode),s=tx.objectStore(STORE),r=fn(s);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function imageReq(mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(IMAGE_STORE,mode),s=tx.objectStore(IMAGE_STORE),r=fn(s);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function refresh(){items=await req('readonly',s=>s.getAll());render()}
-function go(page){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='stylingPage'){renderSelected();renderFavorites();refreshUsage()}}
+function go(page){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='stylingPage'){renderSelected();renderFavorites();refreshUsage()}if(page==='lookbookPage'){renderLookbook()}}
 function render(){document.getElementById('totalCount').textContent=items.length;document.getElementById('selectedCount').textContent=selected.size;document.getElementById('categoryCount').textContent=new Set(items.map(x=>x.category)).size;
 const fs=document.getElementById('filters');fs.innerHTML='';categories.forEach(c=>{const b=document.createElement('button');b.textContent=c;b.className=c===filter?'active':'';b.onclick=()=>{filter=c;render()};fs.appendChild(b)});
 const grid=document.getElementById('itemGrid');grid.innerHTML='';const shown=items.filter(x=>filter==='すべて'||x.category===filter);
@@ -148,6 +165,100 @@ async function renderFavorites(){
     card.append(del);root.appendChild(card);
   }
 }
+
+async function renderLookbook(){
+  const root=document.getElementById('lookbookGrid');
+  root.innerHTML='';
+  document.getElementById('lookbookCount').textContent=favorites.length;
+  let imageCount=0;
+
+  if(!favorites.length){
+    root.innerHTML='<div class="empty">まだLOOKBOOKに保存されたコーデはありません。<br>スタイリング画面でコーデをお気に入り保存してね。</div>';
+    document.getElementById('lookbookImageCount').textContent='0';
+    return;
+  }
+
+  for(const record of favorites){
+    const card=document.createElement('article');
+    card.className='lookbook-card';
+
+    let savedImage=null;
+    if(record.imageId){
+      try{ savedImage=await imageReq('readonly',s=>s.get(record.imageId)); }
+      catch(e){}
+    }
+    if(savedImage?.dataUrl) imageCount++;
+
+    if(savedImage?.dataUrl){
+      const img=document.createElement('img');
+      img.src=savedImage.dataUrl;
+      img.alt=record.title||'保存したコーデ';
+      card.appendChild(img);
+    }else{
+      const placeholder=document.createElement('div');
+      placeholder.className='empty';
+      placeholder.style.cssText='border:0;border-radius:0;aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;padding:16px';
+      placeholder.textContent='着用画像はまだありません';
+      card.appendChild(placeholder);
+    }
+
+    const body=document.createElement('div');
+    body.className='lookbook-body';
+
+    const title=document.createElement('h3');
+    title.textContent=record.title||'保存したコーデ';
+
+    const meta=document.createElement('div');
+    meta.className='lookbook-meta';
+    meta.textContent=[record.style,record.occasion,new Date(record.created||Date.now()).toLocaleDateString('ja-JP')].filter(Boolean).join(' ・ ');
+
+    const names=document.createElement('p');
+    names.textContent=(record.names||[]).join(' ＋ ')||record.concept||'アイテム情報なし';
+
+    const note=document.createElement('textarea');
+    note.placeholder='このコーデのメモ（着心地、改善点など）';
+    note.value=record.note||'';
+    note.setAttribute('aria-label','コーデのメモ');
+    note.onchange=()=>{
+      const target=favorites.find(x=>x.id===record.id);
+      if(target){
+        target.note=note.value;
+        localStorage.setItem(FAV_KEY,JSON.stringify(favorites));
+      }
+    };
+
+    const actions=document.createElement('div');
+    actions.className='lookbook-actions';
+
+    if(savedImage?.dataUrl){
+      const download=document.createElement('a');
+      download.href=savedImage.dataUrl;
+      download.download='wardrobe-lookbook.jpg';
+      download.textContent='画像を保存';
+      download.style.cssText='font-size:10px;color:#222;padding:9px 4px;align-self:center';
+      actions.appendChild(download);
+    }
+
+    const remove=document.createElement('button');
+    remove.className='secondary';
+    remove.textContent='削除';
+    remove.onclick=async()=>{
+      if(!confirm('このコーデをLOOKBOOKから削除しますか？'))return;
+      favorites=favorites.filter(x=>x.id!==record.id);
+      localStorage.setItem(FAV_KEY,JSON.stringify(favorites));
+      await renderLookbook();
+      renderFavorites();
+    };
+
+    actions.appendChild(remove);
+    body.append(title,meta,names,note,actions);
+    card.appendChild(body);
+    root.appendChild(card);
+  }
+
+  document.getElementById('lookbookImageCount').textContent=imageCount;
+}
+
 document.getElementById('useAllItems').onchange=renderSelected;
 async function refreshUsage(){
   const el=document.getElementById('usageText');
@@ -288,7 +399,7 @@ document.getElementById('makeLooks').onclick=async()=>{
             : originalText;
         }
       };
-      const save=document.createElement('button');save.textContent='☆ お気に入りに保存';save.onclick=()=>{const record={id:crypto.randomUUID(),title:outfit.title||`LOOK 0${i+1}`,names,concept:outfit.concept||'',style:document.getElementById('styleSelect').value,occasion:document.getElementById('sceneSelect').value,imageId:generatedImageId,created:Date.now()};favorites.unshift(record);localStorage.setItem(FAV_KEY,JSON.stringify(favorites));save.textContent='✓ 保存済み';save.classList.add('saved');renderFavorites()};
+      const save=document.createElement('button');save.textContent='☆ お気に入りに保存';save.onclick=()=>{const record={id:crypto.randomUUID(),title:outfit.title||`LOOK 0${i+1}`,names,concept:outfit.concept||'',style:document.getElementById('styleSelect').value,occasion:document.getElementById('sceneSelect').value,imageId:generatedImageId,note:'',created:Date.now()};favorites.unshift(record);localStorage.setItem(FAV_KEY,JSON.stringify(favorites));save.textContent='✓ 保存済み';save.classList.add('saved');renderFavorites();renderLookbook()};
       actions.append(imageBtn,save);
       div.append(title,concept,itemImages,pieces,detail,generatedBox,actions);target.appendChild(div);
     });
