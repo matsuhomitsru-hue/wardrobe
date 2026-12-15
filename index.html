@@ -21,7 +21,7 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .item{background:var(--card);border-radius:14px;overflow:hidden;border:1px solid #e6e5e0;position:relative}
 .photo{aspect-ratio:4/5;background:#e7e6e1;display:flex;align-items:center;justify-content:center;overflow:hidden}.photo img{width:100%;height:100%;object-fit:cover}.placeholder{color:#999;text-align:center;font-size:11px}
-.info{padding:11px 11px 13px}.item-actions{display:flex;gap:6px;padding:0 10px 11px}.item-actions button{flex:1;padding:8px 5px;font-size:10px;border-radius:8px}.searchbar{margin:0 0 12px}.searchbar input{background:#fff}.backup-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 18px}.backup-actions button{font-size:10px;padding:10px 13px}.tag{font-size:9px;letter-spacing:.12em;color:#888}.name{font-size:13px;font-weight:650;margin:5px 0}.meta{font-size:10px;color:#888}
+.info{padding:11px 11px 13px}.tag{font-size:9px;letter-spacing:.12em;color:#888}.name{font-size:13px;font-weight:650;margin:5px 0}.meta{font-size:10px;color:#888}
 .pick{position:absolute;top:9px;right:9px;width:27px;height:27px;border-radius:50%;background:rgba(255,255,255,.92);color:#222;padding:0;border:1px solid #ddd;font-size:14px}.pick.selected{background:#222;color:white;border-color:#222}
 .empty{border:1px dashed #c9c8c2;border-radius:14px;padding:36px 20px;text-align:center;color:#888;font-size:12px;line-height:1.8;grid-column:1/-1}
 nav{position:fixed;bottom:0;left:0;right:0;background:rgba(250,249,246,.96);border-top:1px solid var(--line);display:flex;justify-content:center;gap:0;padding:9px 8px calc(9px + env(safe-area-inset-bottom));z-index:8;backdrop-filter:blur(12px)}
@@ -47,13 +47,11 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
   <div class="stats"><div class="stat"><b id="totalCount">0</b><span>ITEMS</span></div><div class="stat"><b id="selectedCount">0</b><span>SELECTED</span></div><div class="stat"><b id="categoryCount">0</b><span>CATEGORIES</span></div></div>
   <div class="actions"><button id="addBtn">＋ 服を登録する</button><button class="secondary" id="stylingBtn">選んだ服でコーデを組む</button></div>
-  <div class="searchbar"><input id="searchInput" type="search" placeholder="服の名前・色・ブランドで検索"></div>
-  <div class="backup-actions"><button class="secondary" id="exportBtn">バックアップを書き出す</button><button class="secondary" id="importBtn">バックアップを読み込む</button><input id="importFile" type="file" accept="application/json" hidden></div>
   <div class="filters" id="filters"></div>
   <div class="grid" id="itemGrid"></div>
 </section>
 <section id="addPage" class="hidden">
-  <h1 id="formTitle">Add item.</h1><p class="lead">写真を選んで、服の情報を登録します。</p>
+  <h1>Add item.</h1><p class="lead">写真を選んで、服の情報を登録します。</p>
   <div class="panel">
     <label>服の写真 *</label><input type="file" id="photoInput" accept="image/*">
     <img id="preview" class="preview" alt="写真プレビュー">
@@ -78,13 +76,13 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <label>シーン</label><select id="sceneSelect"><option>冬の休日</option><option>デート</option><option>仕事</option><option>飲み会</option></select>
   <button id="makeLooks" style="margin-top:14px;width:100%">コーディネートを提案</button></div>
   <div id="looks"></div>
-  <small class="note">登録済みアイテムのカテゴリー・色・季節を使い、無料のルールベースで組み合わせを提案します。</small>
+  <small class="note">現在は登録アイテムの組み合わせを表示する試作版です。次の段階でAI提案につなげます。</small>
 </section>
 <footer>WARDROBE / PRIVATE CLOSET</footer>
 </main>
 <nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button></nav>
 <script>
-const DB='wardrobe-db-v1', STORE='items'; let db, items=[], selected=new Set(), filter='すべて', photoData='', editingId=null;
+const DB='wardrobe-db-v1', STORE='items'; let db, items=[], selected=new Set(), filter='すべて', photoData='';
 const categories=['すべて','アウター','トップス','インナー','パンツ','シューズ','小物'];
 function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function req(mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,mode),s=tx.objectStore(STORE),r=fn(s);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
@@ -92,57 +90,22 @@ async function refresh(){items=await req('readonly',s=>s.getAll());render()}
 function go(page){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='stylingPage')renderSelected()}
 function render(){document.getElementById('totalCount').textContent=items.length;document.getElementById('selectedCount').textContent=selected.size;document.getElementById('categoryCount').textContent=new Set(items.map(x=>x.category)).size;
 const fs=document.getElementById('filters');fs.innerHTML='';categories.forEach(c=>{const b=document.createElement('button');b.textContent=c;b.className=c===filter?'active':'';b.onclick=()=>{filter=c;render()};fs.appendChild(b)});
-const grid=document.getElementById('itemGrid');grid.innerHTML='';const q=(document.getElementById('searchInput')?.value||'').trim().toLowerCase();const shown=items.filter(x=>(filter==='すべて'||x.category===filter)&&(!q||[x.name,x.category,x.color,x.brand,x.memo].join(' ').toLowerCase().includes(q)));
+const grid=document.getElementById('itemGrid');grid.innerHTML='';const shown=items.filter(x=>filter==='すべて'||x.category===filter);
 if(!shown.length){grid.innerHTML='<div class="empty">まだ服が登録されていません。<br>「＋ 服を登録する」から最初の1着を追加しよう。</div>';return}
-shown.forEach(x=>{const el=document.createElement('article');el.className='item';const img=document.createElement('img');img.src=x.photo;img.alt=x.name;const photo=document.createElement('div');photo.className='photo';photo.appendChild(img);const info=document.createElement('div');info.className='info';info.innerHTML=`<div class="tag">${esc(x.category)}${x.color?' / '+esc(x.color):''}</div><div class="name">${esc(x.name)}</div><div class="meta">${esc(x.brand||'ブランド未登録')}</div>`;const pick=document.createElement('button');pick.className='pick'+(selected.has(x.id)?' selected':'');pick.textContent=selected.has(x.id)?'✓':'＋';pick.onclick=()=>{selected.has(x.id)?selected.delete(x.id):selected.add(x.id);render()};const actions=document.createElement('div');actions.className='item-actions';const edit=document.createElement('button');edit.className='secondary';edit.textContent='編集';edit.onclick=()=>editItem(x.id);const del=document.createElement('button');del.className='secondary';del.textContent='削除';del.onclick=()=>deleteItem(x.id);actions.append(edit,del);el.append(photo,pick,info,actions);grid.appendChild(el)})}
+shown.forEach(x=>{const el=document.createElement('article');el.className='item';const img=document.createElement('img');img.src=x.photo;img.alt=x.name;const photo=document.createElement('div');photo.className='photo';photo.appendChild(img);const info=document.createElement('div');info.className='info';info.innerHTML=`<div class="tag">${esc(x.category)}${x.color?' / '+esc(x.color):''}</div><div class="name">${esc(x.name)}</div><div class="meta">${esc(x.brand||'ブランド未登録')}</div>`;const pick=document.createElement('button');pick.className='pick'+(selected.has(x.id)?' selected':'');pick.textContent=selected.has(x.id)?'✓':'＋';pick.onclick=()=>{selected.has(x.id)?selected.delete(x.id):selected.add(x.id);render()};el.append(photo,pick,info);grid.appendChild(el)})}
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-document.getElementById('addBtn').onclick=()=>{resetForm();go('addPage')};document.getElementById('stylingBtn').onclick=()=>go('stylingPage');document.getElementById('cancelAdd').onclick=()=>go('closetPage');
+document.getElementById('addBtn').onclick=()=>go('addPage');document.getElementById('stylingBtn').onclick=()=>go('stylingPage');document.getElementById('cancelAdd').onclick=()=>go('closetPage');
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.page));
-document.getElementById('searchInput').addEventListener('input',render);
-function resetForm(){editingId=null;photoData='';document.getElementById('formTitle').textContent='Add item.';document.getElementById('saveItem').textContent='登録する';['itemName','itemColor','itemBrand','itemMemo','photoInput'].forEach(id=>document.getElementById(id).value='');document.getElementById('preview').style.display='none'}
-function editItem(id){const x=items.find(v=>v.id===id);if(!x)return;editingId=id;photoData=x.photo;document.getElementById('formTitle').textContent='Edit item.';document.getElementById('saveItem').textContent='変更を保存';document.getElementById('itemName').value=x.name||'';document.getElementById('itemCategory').value=x.category||'トップス';document.getElementById('itemColor').value=x.color||'';document.getElementById('itemBrand').value=x.brand||'';document.getElementById('itemSeason').value=x.season||'オールシーズン';document.getElementById('itemMemo').value=x.memo||'';const p=document.getElementById('preview');p.src=x.photo;p.style.display='block';go('addPage')}
-async function deleteItem(id){const x=items.find(v=>v.id===id);if(!x||!confirm(`「${x.name}」を削除しますか？`))return;await req('readwrite',s=>s.delete(id));selected.delete(id);await refresh()}
-document.getElementById('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({app:'WARDROBE',version:1,items},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='wardrobe-backup.json';a.click();URL.revokeObjectURL(a.href)};
-document.getElementById('importBtn').onclick=()=>document.getElementById('importFile').click();
-document.getElementById('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data.items))throw new Error('invalid');if(!confirm(`${data.items.length}件の服を読み込みます。既存データと統合しますか？`))return;for(const item of data.items){if(item.id&&item.photo&&item.name)await req('readwrite',s=>s.put(item))}await refresh();alert('バックアップを読み込みました')}catch(err){alert('バックアップファイルを読み込めませんでした')}e.target.value=''};
 document.getElementById('photoInput').onchange=e=>{const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{photoData=reader.result;const p=document.getElementById('preview');p.src=photoData;p.style.display='block'};reader.readAsDataURL(f)};
-document.getElementById('saveItem').onclick=async()=>{const name=document.getElementById('itemName').value.trim();if(!photoData||!name){alert('写真とアイテム名を入力してください。');return}const item={id:editingId||crypto.randomUUID(),name,category:document.getElementById('itemCategory').value,color:document.getElementById('itemColor').value.trim(),brand:document.getElementById('itemBrand').value.trim(),season:document.getElementById('itemSeason').value,memo:document.getElementById('itemMemo').value.trim(),photo:photoData,created:editingId?(items.find(x=>x.id===editingId)?.created||Date.now()):Date.now()};await req('readwrite',s=>s.put(item));resetForm();await refresh();go('closetPage')};
+document.getElementById('saveItem').onclick=async()=>{const name=document.getElementById('itemName').value.trim();if(!photoData||!name){alert('写真とアイテム名を入力してください。');return}const item={id:crypto.randomUUID(),name,category:document.getElementById('itemCategory').value,color:document.getElementById('itemColor').value.trim(),brand:document.getElementById('itemBrand').value.trim(),season:document.getElementById('itemSeason').value,memo:document.getElementById('itemMemo').value.trim(),photo:photoData,created:Date.now()};await req('readwrite',s=>s.add(item));['itemName','itemColor','itemBrand','itemMemo','photoInput'].forEach(id=>document.getElementById(id).value='');photoData='';document.getElementById('preview').style.display='none';await refresh();go('closetPage')};
 function renderSelected(){const chosen=items.filter(x=>selected.has(x.id));document.getElementById('selectedItems').textContent=chosen.length?chosen.map(x=>`${x.category}：${x.name}`).join(' ／ '):'クローゼットから使いたい服の「＋」を押して選択してください。'}
-document.getElementById('makeLooks').onclick=()=>{
- const pool=items.filter(x=>selected.size?selected.has(x.id):true), target=document.getElementById('looks');target.innerHTML='';
- if(!pool.length){target.innerHTML='<div class="panel">まずクローゼットに服を登録してください。</div>';return}
- const slots=[['アウター'],['トップス','ニット'],['インナー'],['パンツ'],['シューズ'],['小物']];
- const names=['LOOK 01 / MINIMAL MODE','LOOK 02 / STREET MIX','LOOK 03 / DARK LAYER'];
- const notes=['色数を絞り、シルエットで見せるミニマルな組み合わせ。','スポーティーな要素を混ぜた、抜け感のあるストリート。','重ね着で奥行きを作る、落ち着いたダークトーン。'];
- const norm=v=>(v||'').toLowerCase();
- const isDark=x=>/黒|ブラック|チャコール|グレー|グレイ|ネイビー|カーキ|ダーク/.test(x.color||'');
- const season=document.getElementById('sceneSelect').value.includes('冬')?'冬':null;
- const used=new Set();
- names.forEach((name,i)=>{
-   const chosen=[];
-   slots.forEach((cats,slotIndex)=>{
-     let candidates=pool.filter(x=>cats.some(c=>(x.category||'').includes(c))&&!used.has(x.id));
-     if(!candidates.length)candidates=pool.filter(x=>cats.some(c=>(x.category||'').includes(c)));
-     if(!candidates.length)return;
-     candidates.sort((a,b)=>{
-       let sa=0,sb=0;
-       if(i===0){sa+=isDark(a)?3:0;sb+=isDark(b)?3:0}
-       if(i===1){sa+=/adidas|nike|asics/i.test(a.brand||'')?3:0;sb+=/adidas|nike|asics/i.test(b.brand||'')?3:0}
-       if(i===2){sa+=a.category==='アウター'?2:0;sb+=b.category==='アウター'?2:0}
-       if(season){sa+=a.season==='冬'||a.season==='オールシーズン'?1:0;sb+=b.season==='冬'||b.season==='オールシーズン'?1:0}
-       return sb-sa;
-     });
-     const pick=candidates[(i+slotIndex)%Math.min(candidates.length,Math.max(1,3))]||candidates[0];
-     if(pick&&!chosen.some(x=>x.id===pick.id)){chosen.push(pick);used.add(pick.id)}
-   });
-   const div=document.createElement('div');div.className='look';
-   const title=document.createElement('h3');title.textContent=name;
-   const p=document.createElement('p');p.textContent=notes[i];
-   const list=document.createElement('p');list.textContent=chosen.length?chosen.map(x=>`${x.category}：${x.name}`).join(' ／ '):'このスタイルに使えるアイテムがまだありません。';
-   div.append(title,p,list);target.appendChild(div);
- });
- if(!selected.size){const tip=document.createElement('small');tip.className='note';tip.textContent='クローゼット全体から自動で選びました。特定の服を使いたい場合は、一覧でアイテム右上の「＋」を選択してから再提案してください。';target.appendChild(tip)}
-};
+document.getElementById('makeLooks').onclick=()=>{const chosen=items.filter(x=>selected.has(x.id));const target=document.getElementById('looks');target.innerHTML='';if(!chosen.length){target.innerHTML='<div class="panel">先にクローゼットから服を選択してください。</div>';return}
+const groups=['LOOK 01 / CLEAN MODE','LOOK 02 / STREET MIX','LOOK 03 / LAYERED'];groups.forEach((g,i)=>{const div=document.createElement('div');div.className='look';const title=document.createElement('h3');title.textContent=g;const p=document.createElement('p');p.textContent=chosen.map(x=>x.name).join(' ＋ ')+(i===0?'。色数を絞ってすっきり。':i===1?'。シルエットにメリハリを。':'。レイヤードで奥行きを。');div.append(title,p);target.appendChild(div)})};
+
+const importBtn=document.createElement('button');importBtn.textContent='写真付きデータを取り込む';importBtn.className=document.getElementById('addBtn').className;importBtn.style.marginTop='10px';document.getElementById('addBtn').parentElement.after(importBtn);
+const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;document.body.appendChild(importInput);importBtn.onclick=()=>importInput.click();
+importInput.onchange=async()=>{try{const incoming=JSON.parse(await importInput.files[0].text());if(!Array.isArray(incoming)||incoming.length!==8||incoming.some(x=>!x.id||!x.name||!x.photo?.startsWith('data:image/jpeg;base64,')))throw Error('invalid');if(!confirm('8着を取り込みます。既存のadidasのブルゾンは差し替えます。'))return;const old=await req('readonly',s=>s.getAll());await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);for(const x of incoming){const match=old.find(y=>y.id===x.id)||old.find(y=>y.name===x.name||(x.id==='A01'&&y.category==='アウター'&&/adidas.*ブルゾン/i.test(y.name)));store.put({...match,...x,id:match?.id||x.id,created:match?.created||Date.now()});}});await refresh();alert('8着の取り込みが完了しました。');}catch(e){alert('取り込みに失敗しました。JSONファイルを確認してください。');}finally{importInput.value='';}};
+
 openDB().then(async x=>{db=x;await refresh()}).catch(()=>alert('このブラウザでは保存機能を利用できません。SafariまたはChromeで開いてください。'));
 </script>
 </body></html>
