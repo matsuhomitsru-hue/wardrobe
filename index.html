@@ -41,7 +41,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
 </style>
 </head>
 <body>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 04</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 05</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -76,7 +76,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <label>シーン</label><select id="sceneSelect"><option>冬の休日</option><option>デート</option><option>仕事</option><option>飲み会</option></select>
   <button id="makeLooks" style="margin-top:14px;width:100%">コーディネートを提案</button></div>
   <div id="looks"></div>
-  <small class="note">現在は登録アイテムの組み合わせを表示する試作版です。次の段階でAI提案につなげます。</small>
+  <small class="note">選択した服の情報をWARDROBE AIに送り、手持ちのアイテムだけで3パターン提案します。</small>
 </section>
 <footer>WARDROBE / PRIVATE CLOSET</footer>
 </main>
@@ -102,8 +102,46 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.p
 document.getElementById('photoInput').onchange=e=>{const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{photoData=reader.result;const p=document.getElementById('preview');p.src=photoData;p.style.display='block'};reader.readAsDataURL(f)};
 document.getElementById('saveItem').onclick=async()=>{const name=document.getElementById('itemName').value.trim();if(!photoData||!name){alert('写真とアイテム名を入力してください。');return}const item={...editing,id:editing?.id||crypto.randomUUID(),name,category:document.getElementById('itemCategory').value,color:document.getElementById('itemColor').value.trim(),brand:document.getElementById('itemBrand').value.trim(),season:document.getElementById('itemSeason').value,memo:document.getElementById('itemMemo').value.trim(),photo:photoData,created:editing?.created||Date.now()};await req('readwrite',s=>s.put(item));resetForm();['itemName','itemColor','itemBrand','itemMemo','photoInput'].forEach(id=>document.getElementById(id).value='');photoData='';document.getElementById('preview').style.display='none';await refresh();go('closetPage')};
 function renderSelected(){const chosen=items.filter(x=>selected.has(x.id));document.getElementById('selectedItems').textContent=chosen.length?chosen.map(x=>`${x.category}：${x.name}`).join(' ／ '):'クローゼットから使いたい服の「＋」を押して選択してください。'}
-document.getElementById('makeLooks').onclick=()=>{const chosen=items.filter(x=>selected.has(x.id));const target=document.getElementById('looks');target.innerHTML='';if(!chosen.length){target.innerHTML='<div class="panel">先にクローゼットから服を選択してください。</div>';return}
-const groups=['LOOK 01 / CLEAN MODE','LOOK 02 / STREET MIX','LOOK 03 / LAYERED'];groups.forEach((g,i)=>{const div=document.createElement('div');div.className='look';const title=document.createElement('h3');title.textContent=g;const p=document.createElement('p');p.textContent=chosen.map(x=>x.name).join(' ＋ ')+(i===0?'。色数を絞ってすっきり。':i===1?'。シルエットにメリハリを。':'。レイヤードで奥行きを。');div.append(title,p);target.appendChild(div)})};
+document.getElementById('makeLooks').onclick=async()=>{
+  const chosen=items.filter(x=>selected.has(x.id));
+  const target=document.getElementById('looks');
+  const button=document.getElementById('makeLooks');
+  target.innerHTML='';
+  if(!chosen.length){target.innerHTML='<div class="panel">先にクローゼットから使いたい服の「＋」を押して選択してください。</div>';return}
+  button.disabled=true;button.textContent='AIがコーデを考えています…';
+  target.innerHTML='<div class="panel">選んだ服の色・カテゴリー・シルエットをもとに、3パターンを考えています。少し待ってね。</div>';
+  try{
+    const response=await fetch('https://wardrobe-ai.matsuhomitsru.workers.dev/style',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        clothes:chosen.map(x=>({id:x.id,name:x.name,category:x.category,color:x.color||'',brand:x.brand||'',season:x.season||'',memo:x.memo||''})),
+        style:document.getElementById('styleSelect').value,
+        occasion:document.getElementById('sceneSelect').value
+      })
+    });
+    const result=await response.json();
+    if(!response.ok||!result.success)throw new Error(result.details||result.error||'AIとの通信に失敗しました。');
+    const outfits=result.data?.outfits;
+    if(!Array.isArray(outfits)||!outfits.length)throw new Error('AIからコーディネートが返ってきませんでした。');
+    target.innerHTML='';
+    outfits.slice(0,3).forEach((outfit,i)=>{
+      const div=document.createElement('div');div.className='look';
+      const title=document.createElement('h3');title.textContent=`LOOK 0${i+1} / ${outfit.title||'コーディネート'}`;
+      const concept=document.createElement('p');concept.textContent=outfit.concept||'';
+      const validIds=Array.isArray(outfit.itemIds)?outfit.itemIds:[];
+      const names=validIds.map(id=>chosen.find(x=>x.id===id)).filter(Boolean).map(x=>x.name);
+      const pieces=document.createElement('p');pieces.textContent='使用アイテム：'+(names.length?names.join(' ＋ '):'アイテム情報なし');
+      const styling=document.createElement('p');styling.textContent='着こなし：'+(outfit.styling||'');
+      const shoes=document.createElement('p');shoes.textContent='足元：'+(outfit.shoes||'');
+      div.append(title,concept,pieces,styling,shoes);target.appendChild(div);
+    });
+  }catch(error){
+    target.innerHTML='';const box=document.createElement('div');box.className='panel';
+    const msg=document.createElement('p');msg.textContent='AI提案を取得できませんでした。';
+    const detail=document.createElement('p');detail.textContent=error.message||'通信エラー';detail.style.color='#a22';detail.style.fontSize='12px';
+    box.append(msg,detail);target.appendChild(box);
+  }finally{button.disabled=false;button.textContent='コーディネートを提案';}
+};
 
 const importBtn=document.createElement('button');importBtn.textContent='写真付きデータを取り込む';importBtn.className=document.getElementById('addBtn').className;importBtn.style.marginTop='10px';document.getElementById('addBtn').parentElement.after(importBtn);
 const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;document.body.appendChild(importInput);importBtn.onclick=()=>importInput.click();
