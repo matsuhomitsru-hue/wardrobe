@@ -50,7 +50,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
 </style>
 </head>
 <body>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 07</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 09</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -86,19 +86,30 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <label style="display:flex;align-items:center;gap:8px;margin-top:14px"><input type="checkbox" id="useAllItems" style="width:auto">選択した服ではなく、クローゼット全体から提案する</label>
   <button id="makeLooks" style="margin-top:14px;width:100%">コーディネートを提案</button></div>
   <div id="looks"></div>
+  <div class="panel" id="usagePanel"><b style="font-size:13px">今日のAI利用状況</b><p id="usageText" style="font-size:12px;color:#777;margin:8px 0 0">利用状況を確認しています…</p></div>
   <div class="fav-panel"><h2 style="font-size:17px">Saved looks.</h2><div id="favorites"></div></div>
-  <small class="note">選択した服の情報をWARDROBE AIに送り、手持ちのアイテムだけで3パターン提案します。</small>
+  <small class="note">選択した服の情報をWARDROBE AIに送り、手持ちのアイテムだけで3パターン提案します。生成画像とお気に入りはこの端末のブラウザ内に保存されます。</small>
 </section>
 <footer>WARDROBE / PRIVATE CLOSET</footer>
 </main>
 <nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button></nav>
 <script>
-const DB='wardrobe-db-v1', STORE='items', FAV_KEY='wardrobe-favorites-v1'; let db, items=[], selected=new Set(), filter='すべて', photoData='', editing=null, favorites=JSON.parse(localStorage.getItem(FAV_KEY)||'[]');
+let usageData=null;
+const DB='wardrobe-db-v1', STORE='items', IMAGE_STORE='generatedImages', FAV_KEY='wardrobe-favorites-v1'; let db, items=[], selected=new Set(), filter='すべて', photoData='', editing=null, favorites=JSON.parse(localStorage.getItem(FAV_KEY)||'[]');
 const categories=['すべて','アウター','トップス','インナー','パンツ','シューズ','小物'];
-function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function openDB(){return new Promise((resolve,reject)=>{
+  const r=indexedDB.open(DB,2);
+  r.onupgradeneeded=()=>{
+    const d=r.result;
+    if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id'});
+    if(!d.objectStoreNames.contains(IMAGE_STORE))d.createObjectStore(IMAGE_STORE,{keyPath:'id'});
+  };
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)
+})}
 function req(mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,mode),s=tx.objectStore(STORE),r=fn(s);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function imageReq(mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(IMAGE_STORE,mode),s=tx.objectStore(IMAGE_STORE),r=fn(s);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function refresh(){items=await req('readonly',s=>s.getAll());render()}
-function go(page){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='stylingPage'){renderSelected();renderFavorites()}}
+function go(page){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='stylingPage'){renderSelected();renderFavorites();refreshUsage()}}
 function render(){document.getElementById('totalCount').textContent=items.length;document.getElementById('selectedCount').textContent=selected.size;document.getElementById('categoryCount').textContent=new Set(items.map(x=>x.category)).size;
 const fs=document.getElementById('filters');fs.innerHTML='';categories.forEach(c=>{const b=document.createElement('button');b.textContent=c;b.className=c===filter?'active':'';b.onclick=()=>{filter=c;render()};fs.appendChild(b)});
 const grid=document.getElementById('itemGrid');grid.innerHTML='';const shown=items.filter(x=>filter==='すべて'||x.category===filter);
@@ -113,8 +124,72 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.p
 document.getElementById('photoInput').onchange=e=>{const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{photoData=reader.result;const p=document.getElementById('preview');p.src=photoData;p.style.display='block'};reader.readAsDataURL(f)};
 document.getElementById('saveItem').onclick=async()=>{const name=document.getElementById('itemName').value.trim();if(!photoData||!name){alert('写真とアイテム名を入力してください。');return}const item={...editing,id:editing?.id||crypto.randomUUID(),name,category:document.getElementById('itemCategory').value,color:document.getElementById('itemColor').value.trim(),brand:document.getElementById('itemBrand').value.trim(),season:document.getElementById('itemSeason').value,memo:document.getElementById('itemMemo').value.trim(),photo:photoData,created:editing?.created||Date.now()};await req('readwrite',s=>s.put(item));resetForm();['itemName','itemColor','itemBrand','itemMemo','photoInput'].forEach(id=>document.getElementById(id).value='');photoData='';document.getElementById('preview').style.display='none';await refresh();go('closetPage')};
 function renderSelected(){const chosen=items.filter(x=>selected.has(x.id));document.getElementById('selectedItems').textContent=chosen.length?chosen.map(x=>`${x.category}：${x.name}`).join(' ／ '):'クローゼットから使いたい服の「＋」を押して選択してください。';document.getElementById('selectedItems').style.opacity=document.getElementById('useAllItems').checked?'.45':'1'}
-function renderFavorites(){const root=document.getElementById('favorites');root.innerHTML='';if(!favorites.length){root.innerHTML='<div class="empty">保存したコーデはまだありません。</div>';return}favorites.forEach((f,i)=>{const card=document.createElement('div');card.className='fav-card';const b=document.createElement('b');b.textContent=f.title||'保存したコーデ';const p=document.createElement('p');p.textContent=(f.names||[]).join(' ＋ ');const del=document.createElement('button');del.className='secondary';del.textContent='削除';del.onclick=()=>{favorites.splice(i,1);localStorage.setItem(FAV_KEY,JSON.stringify(favorites));renderFavorites()};card.append(b,p,del);root.appendChild(card)})}
+async function renderFavorites(){
+  const root=document.getElementById('favorites');root.innerHTML='';
+  if(!favorites.length){root.innerHTML='<div class="empty">保存したコーデはまだありません。</div>';return}
+  for(let i=0;i<favorites.length;i++){
+    const f=favorites[i],card=document.createElement('div');card.className='fav-card';
+    const b=document.createElement('b');b.textContent=f.title||'保存したコーデ';
+    const p=document.createElement('p');p.textContent=(f.names||[]).join(' ＋ ');
+    card.append(b,p);
+    if(f.imageId){
+      try{
+        const saved=await imageReq('readonly',s=>s.get(f.imageId));
+        if(saved?.dataUrl){
+          const img=document.createElement('img');img.src=saved.dataUrl;img.alt='保存した着用イメージ';
+          img.style.cssText='width:100%;height:auto;border-radius:9px;margin:8px 0';
+          const a=document.createElement('a');a.href=saved.dataUrl;a.download='wardrobe-saved-look.jpg';a.textContent='画像を保存';a.style.cssText='display:inline-block;margin:4px 0 10px;color:#222;font-size:12px';
+          card.append(img,a);
+        }
+      }catch(e){}
+    }
+    const del=document.createElement('button');del.className='secondary';del.textContent='削除';
+    del.onclick=async()=>{favorites.splice(i,1);localStorage.setItem(FAV_KEY,JSON.stringify(favorites));renderFavorites()};
+    card.append(del);root.appendChild(card);
+  }
+}
 document.getElementById('useAllItems').onchange=renderSelected;
+async function refreshUsage(){
+  const el=document.getElementById('usageText');
+  const styleButton=document.getElementById('makeLooks');
+
+  try{
+    const r=await fetch(
+      'https://wardrobe-ai.matsuhomitsru.workers.dev/usage',
+      {cache:'no-store'}
+    );
+    const d=await r.json();
+
+    if(!r.ok||!d.success) throw new Error(d.error||'取得できません');
+
+    usageData=d;
+    el.textContent=
+      `画像生成：本日 ${d.image.used}/${d.image.limit} 回 ／ コーデ提案：本日 ${d.style.used}/${d.style.limit} 回（日本時間基準）`;
+
+    if(styleButton){
+      const reached=d.style.used>=d.style.limit;
+      styleButton.disabled=reached;
+      styleButton.textContent=reached
+        ? '本日のコーデ提案上限に達しました'
+        : 'コーディネートを提案';
+    }
+
+    document.querySelectorAll('[data-usage-type="image"]').forEach(btn=>{
+      const reached=d.image.used>=d.image.limit;
+      btn.disabled=reached;
+      btn.textContent=reached
+        ? '本日の画像生成上限に達しました'
+        : '着用イメージを生成';
+    });
+
+    return d;
+  }catch(e){
+    usageData=null;
+    el.textContent='利用状況を取得できません。通信状態を確認してください。';
+    return null;
+  }
+}
+
 async function compressPhoto(dataUrl){
   return new Promise((resolve,reject)=>{
     const image=new Image();
@@ -150,8 +225,9 @@ document.getElementById('makeLooks').onclick=async()=>{
       })
     });
     const result=await response.json();
-    if(!response.ok||!result.success)throw new Error(result.details||result.error||'AIとの通信に失敗しました。');
+    if(!response.ok||!result.success)throw new Error(result.message||result.details||result.error||'AIとの通信に失敗しました。');
     const outfits=result.data?.outfits;
+    await refreshUsage();
     if(!Array.isArray(outfits)||!outfits.length)throw new Error('AIからコーディネートが返ってきませんでした。');
     target.innerHTML='';
     outfits.slice(0,3).forEach((outfit,i)=>{
@@ -165,12 +241,18 @@ document.getElementById('makeLooks').onclick=async()=>{
       validIds.map(id=>chosen.find(x=>x.id===id)).filter(Boolean).forEach(item=>{const piece=document.createElement('div');piece.className='look-piece';const img=document.createElement('img');img.src=item.photo;img.alt=item.name;const caption=document.createElement('span');caption.textContent=item.name;piece.append(img,caption);itemImages.appendChild(piece)});
       const detail=document.createElement('details');detail.className='look-detail';const summary=document.createElement('summary');summary.textContent='着こなしの詳細を見る';const styling=document.createElement('p');styling.textContent='着こなし：'+(outfit.styling||'');const shoes=document.createElement('p');shoes.textContent='足元：'+(outfit.shoes||'');detail.append(summary,styling,shoes);
       const generatedBox=document.createElement('div');generatedBox.className='generated-look hidden';
-      const generatedImg=document.createElement('img');generatedImg.alt='AIが生成した着用イメージ';
+      const generatedImg=document.createElement('img');generatedImg.alt='AIが生成した着用イメージ';let generatedImageId=null;
       const downloadLink=document.createElement('a');downloadLink.textContent='画像を保存';downloadLink.download=`wardrobe-look-${i+1}.jpg`;
       generatedBox.append(generatedImg,downloadLink);
 
       const actions=document.createElement('div');actions.className='look-actions';
-      const imageBtn=document.createElement('button');imageBtn.textContent='着用イメージを生成';
+      const imageBtn=document.createElement('button');
+      imageBtn.textContent='着用イメージを生成';
+      imageBtn.dataset.usageType='image';
+      if(usageData && usageData.image.used>=usageData.image.limit){
+        imageBtn.disabled=true;
+        imageBtn.textContent='本日の画像生成上限に達しました';
+      }
       imageBtn.onclick=async()=>{
         const originalText=imageBtn.textContent;imageBtn.disabled=true;imageBtn.textContent='画像を生成中…';
         try{
@@ -189,15 +271,24 @@ document.getElementById('makeLooks').onclick=async()=>{
             })
           });
           const result=await response.json();
-          if(!response.ok||!result.success)throw new Error(result.details||result.error||'画像生成に失敗しました。');
+          if(!response.ok||!result.success)throw new Error(result.message||result.details||result.error||'画像生成に失敗しました。');
           generatedImg.src=result.imageDataUrl;
           downloadLink.href=result.imageDataUrl;
+          generatedImageId=crypto.randomUUID();
+          await imageReq('readwrite',s=>s.put({id:generatedImageId,dataUrl:result.imageDataUrl,created:Date.now(),title:outfit.title||'コーディネート'}));
           generatedBox.classList.remove('hidden');
+          refreshUsage();
           generatedBox.scrollIntoView({behavior:'smooth',block:'nearest'});
         }catch(error){alert(error.message||'画像生成に失敗しました。');}
-        finally{imageBtn.disabled=false;imageBtn.textContent=originalText;}
+        finally{
+          const reached=!!(usageData && usageData.image.used>=usageData.image.limit);
+          imageBtn.disabled=reached;
+          imageBtn.textContent=reached
+            ? '本日の画像生成上限に達しました'
+            : originalText;
+        }
       };
-      const save=document.createElement('button');save.textContent='☆ お気に入りに保存';save.onclick=()=>{const record={title:outfit.title||`LOOK 0${i+1}`,names,concept:outfit.concept||'',style:document.getElementById('styleSelect').value,occasion:document.getElementById('sceneSelect').value,created:Date.now()};favorites.unshift(record);localStorage.setItem(FAV_KEY,JSON.stringify(favorites));save.textContent='✓ 保存済み';save.classList.add('saved');renderFavorites()};
+      const save=document.createElement('button');save.textContent='☆ お気に入りに保存';save.onclick=()=>{const record={id:crypto.randomUUID(),title:outfit.title||`LOOK 0${i+1}`,names,concept:outfit.concept||'',style:document.getElementById('styleSelect').value,occasion:document.getElementById('sceneSelect').value,imageId:generatedImageId,created:Date.now()};favorites.unshift(record);localStorage.setItem(FAV_KEY,JSON.stringify(favorites));save.textContent='✓ 保存済み';save.classList.add('saved');renderFavorites()};
       actions.append(imageBtn,save);
       div.append(title,concept,itemImages,pieces,detail,generatedBox,actions);target.appendChild(div);
     });
@@ -206,7 +297,13 @@ document.getElementById('makeLooks').onclick=async()=>{
     const msg=document.createElement('p');msg.textContent='AI提案を取得できませんでした。';
     const detail=document.createElement('p');detail.textContent=error.message||'通信エラー';detail.style.color='#a22';detail.style.fontSize='12px';
     box.append(msg,detail);target.appendChild(box);
-  }finally{button.disabled=false;button.textContent='コーディネートを提案';}
+  }finally{
+    const reached=!!(usageData && usageData.style.used>=usageData.style.limit);
+    button.disabled=reached;
+    button.textContent=reached
+      ? '本日のコーデ提案上限に達しました'
+      : 'コーディネートを提案';
+  }
 };
 
 const importBtn=document.createElement('button');importBtn.textContent='写真付きデータを取り込む';importBtn.className=document.getElementById('addBtn').className;importBtn.style.marginTop='10px';document.getElementById('addBtn').parentElement.after(importBtn);
