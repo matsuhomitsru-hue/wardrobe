@@ -78,7 +78,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <label>シーン</label><select id="sceneSelect"><option>冬の休日</option><option>デート</option><option>仕事</option><option>飲み会</option></select>
   <button id="makeLooks" style="margin-top:14px;width:100%">コーディネートを提案</button></div>
   <div id="looks"></div>
-  <small class="note">現在は登録アイテムの組み合わせを表示する試作版です。次の段階でAI提案につなげます。</small>
+  <small class="note">登録済みアイテムのカテゴリー・色・季節を使い、無料のルールベースで組み合わせを提案します。</small>
 </section>
 <footer>WARDROBE / PRIVATE CLOSET</footer>
 </main>
@@ -108,8 +108,41 @@ document.getElementById('importFile').onchange=async e=>{const f=e.target.files[
 document.getElementById('photoInput').onchange=e=>{const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{photoData=reader.result;const p=document.getElementById('preview');p.src=photoData;p.style.display='block'};reader.readAsDataURL(f)};
 document.getElementById('saveItem').onclick=async()=>{const name=document.getElementById('itemName').value.trim();if(!photoData||!name){alert('写真とアイテム名を入力してください。');return}const item={id:editingId||crypto.randomUUID(),name,category:document.getElementById('itemCategory').value,color:document.getElementById('itemColor').value.trim(),brand:document.getElementById('itemBrand').value.trim(),season:document.getElementById('itemSeason').value,memo:document.getElementById('itemMemo').value.trim(),photo:photoData,created:editingId?(items.find(x=>x.id===editingId)?.created||Date.now()):Date.now()};await req('readwrite',s=>s.put(item));resetForm();await refresh();go('closetPage')};
 function renderSelected(){const chosen=items.filter(x=>selected.has(x.id));document.getElementById('selectedItems').textContent=chosen.length?chosen.map(x=>`${x.category}：${x.name}`).join(' ／ '):'クローゼットから使いたい服の「＋」を押して選択してください。'}
-document.getElementById('makeLooks').onclick=()=>{const chosen=items.filter(x=>selected.has(x.id));const target=document.getElementById('looks');target.innerHTML='';if(!chosen.length){target.innerHTML='<div class="panel">先にクローゼットから服を選択してください。</div>';return}
-const groups=['LOOK 01 / CLEAN MODE','LOOK 02 / STREET MIX','LOOK 03 / LAYERED'];groups.forEach((g,i)=>{const div=document.createElement('div');div.className='look';const title=document.createElement('h3');title.textContent=g;const p=document.createElement('p');p.textContent=chosen.map(x=>x.name).join(' ＋ ')+(i===0?'。色数を絞ってすっきり。':i===1?'。シルエットにメリハリを。':'。レイヤードで奥行きを。');div.append(title,p);target.appendChild(div)})};
+document.getElementById('makeLooks').onclick=()=>{
+ const pool=items.filter(x=>selected.size?selected.has(x.id):true), target=document.getElementById('looks');target.innerHTML='';
+ if(!pool.length){target.innerHTML='<div class="panel">まずクローゼットに服を登録してください。</div>';return}
+ const slots=[['アウター'],['トップス','ニット'],['インナー'],['パンツ'],['シューズ'],['小物']];
+ const names=['LOOK 01 / MINIMAL MODE','LOOK 02 / STREET MIX','LOOK 03 / DARK LAYER'];
+ const notes=['色数を絞り、シルエットで見せるミニマルな組み合わせ。','スポーティーな要素を混ぜた、抜け感のあるストリート。','重ね着で奥行きを作る、落ち着いたダークトーン。'];
+ const norm=v=>(v||'').toLowerCase();
+ const isDark=x=>/黒|ブラック|チャコール|グレー|グレイ|ネイビー|カーキ|ダーク/.test(x.color||'');
+ const season=document.getElementById('sceneSelect').value.includes('冬')?'冬':null;
+ const used=new Set();
+ names.forEach((name,i)=>{
+   const chosen=[];
+   slots.forEach((cats,slotIndex)=>{
+     let candidates=pool.filter(x=>cats.some(c=>(x.category||'').includes(c))&&!used.has(x.id));
+     if(!candidates.length)candidates=pool.filter(x=>cats.some(c=>(x.category||'').includes(c)));
+     if(!candidates.length)return;
+     candidates.sort((a,b)=>{
+       let sa=0,sb=0;
+       if(i===0){sa+=isDark(a)?3:0;sb+=isDark(b)?3:0}
+       if(i===1){sa+=/adidas|nike|asics/i.test(a.brand||'')?3:0;sb+=/adidas|nike|asics/i.test(b.brand||'')?3:0}
+       if(i===2){sa+=a.category==='アウター'?2:0;sb+=b.category==='アウター'?2:0}
+       if(season){sa+=a.season==='冬'||a.season==='オールシーズン'?1:0;sb+=b.season==='冬'||b.season==='オールシーズン'?1:0}
+       return sb-sa;
+     });
+     const pick=candidates[(i+slotIndex)%Math.min(candidates.length,Math.max(1,3))]||candidates[0];
+     if(pick&&!chosen.some(x=>x.id===pick.id)){chosen.push(pick);used.add(pick.id)}
+   });
+   const div=document.createElement('div');div.className='look';
+   const title=document.createElement('h3');title.textContent=name;
+   const p=document.createElement('p');p.textContent=notes[i];
+   const list=document.createElement('p');list.textContent=chosen.length?chosen.map(x=>`${x.category}：${x.name}`).join(' ／ '):'このスタイルに使えるアイテムがまだありません。';
+   div.append(title,p,list);target.appendChild(div);
+ });
+ if(!selected.size){const tip=document.createElement('small');tip.className='note';tip.textContent='クローゼット全体から自動で選びました。特定の服を使いたい場合は、一覧でアイテム右上の「＋」を選択してから再提案してください。';target.appendChild(tip)}
+};
 openDB().then(async x=>{db=x;await refresh()}).catch(()=>alert('このブラウザでは保存機能を利用できません。SafariまたはChromeで開いてください。'));
 </script>
 </body></html>
