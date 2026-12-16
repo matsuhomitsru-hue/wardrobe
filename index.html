@@ -57,7 +57,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
 </style>
 </head>
 <body>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 10</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 11</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -71,6 +71,12 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <div class="panel">
     <label>服の写真 *</label><input type="file" id="photoInput" accept="image/*">
     <img id="preview" class="preview" alt="写真プレビュー">
+    <div class="actions" style="margin:10px 0 4px">
+      <button type="button" id="analyzePhoto" class="secondary">✳ AIで服を認識</button>
+      <button type="button" id="removeBackground" class="secondary">背景を除去</button>
+      <button type="button" id="restoreOriginal" class="secondary hidden">元の写真に戻す</button>
+    </div>
+    <small class="note" id="photoAiStatus">写真を選択すると、AI認識と背景除去が使えます。処理ごとにAPI利用枠を消費します。</small>
     <label>アイテム名 *</label><input id="itemName" placeholder="例：チャコールのジップジャケット">
     <div class="formrow">
       <div><label>カテゴリー</label><select id="itemCategory"><option>アウター</option><option>トップス</option><option>インナー</option><option>パンツ</option><option>シューズ</option><option>小物</option></select></div>
@@ -111,7 +117,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
 </main>
 <nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button><button data-page="lookbookPage">▤<br>LOOKBOOK</button></nav>
 <script>
-let usageData=null;
+let usageData=null, originalPhotoData='';
 const DB='wardrobe-db-v1', STORE='items', IMAGE_STORE='generatedImages', FAV_KEY='wardrobe-favorites-v1'; let db, items=[], selected=new Set(), filter='すべて', photoData='', editing=null, favorites=JSON.parse(localStorage.getItem(FAV_KEY)||'[]');
 const categories=['すべて','アウター','トップス','インナー','パンツ','シューズ','小物'];
 function openDB(){return new Promise((resolve,reject)=>{
@@ -133,12 +139,12 @@ const grid=document.getElementById('itemGrid');grid.innerHTML='';const shown=ite
 if(!shown.length){grid.innerHTML='<div class="empty">まだ服が登録されていません。<br>「＋ 服を登録する」から最初の1着を追加しよう。</div>';return}
 shown.forEach(x=>{const el=document.createElement('article');el.className='item';const img=document.createElement('img');img.src=x.photo;img.alt=x.name;const photo=document.createElement('div');photo.className='photo';photo.appendChild(img);const info=document.createElement('div');info.className='info';info.innerHTML=`<div class="tag">${esc(x.category)}${x.color?' / '+esc(x.color):''}</div><div class="name">${esc(x.name)}</div><div class="meta">${esc(x.brand||'ブランド未登録')}</div>`;const pick=document.createElement('button');pick.className='pick'+(selected.has(x.id)?' selected':'');pick.textContent=selected.has(x.id)?'✓':'＋';pick.onclick=()=>{selected.has(x.id)?selected.delete(x.id):selected.add(x.id);render()};const edit=document.createElement('button');edit.textContent='編集・削除';edit.className='secondary';edit.style.cssText='margin:0 10px 10px;font-size:11px;padding:7px;width:calc(100% - 20px)';edit.onclick=()=>editItem(x);el.append(photo,pick,info,edit);grid.appendChild(el)})}
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function resetForm(){editing=null;photoData='';['itemName','itemColor','itemBrand','itemMemo','photoInput'].forEach(id=>document.getElementById(id).value='');document.getElementById('preview').style.display='none';document.getElementById('itemCategory').selectedIndex=0;document.getElementById('itemSeason').selectedIndex=0;document.getElementById('saveItem').textContent='登録する';document.getElementById('deleteItem').classList.add('hidden');}
-function editItem(x){resetForm();editing=x;photoData=x.photo;for(const k of ['Name','Category','Color','Brand','Season','Memo']){const el=document.getElementById('item'+k);const v=x[k.toLowerCase()]||'';if(el.tagName==='SELECT'&&v&&!Array.from(el.options).some(o=>o.value===v))el.add(new Option(v,v));if(v||el.tagName!=='SELECT')el.value=v;}const p=document.getElementById('preview');p.src=photoData;p.style.display='block';document.getElementById('saveItem').textContent='変更を保存';document.getElementById('deleteItem').classList.remove('hidden');go('addPage');window.scrollTo(0,0);}
+function resetForm(){editing=null;photoData='';originalPhotoData='';document.getElementById('photoAiStatus').textContent='写真を選択すると、AI認識と背景除去が使えます。処理ごとにAPI利用枠を消費します。';document.getElementById('analyzePhoto').disabled=false;document.getElementById('removeBackground').disabled=false;document.getElementById('restoreOriginal').classList.add('hidden');['itemName','itemColor','itemBrand','itemMemo','photoInput'].forEach(id=>document.getElementById(id).value='');document.getElementById('preview').style.display='none';document.getElementById('itemCategory').selectedIndex=0;document.getElementById('itemSeason').selectedIndex=0;document.getElementById('saveItem').textContent='登録する';document.getElementById('deleteItem').classList.add('hidden');}
+function editItem(x){resetForm();editing=x;photoData=x.photo;originalPhotoData=x.photo;for(const k of ['Name','Category','Color','Brand','Season','Memo']){const el=document.getElementById('item'+k);const v=x[k.toLowerCase()]||'';if(el.tagName==='SELECT'&&v&&!Array.from(el.options).some(o=>o.value===v))el.add(new Option(v,v));if(v||el.tagName!=='SELECT')el.value=v;}const p=document.getElementById('preview');p.src=photoData;p.style.display='block';document.getElementById('saveItem').textContent='変更を保存';document.getElementById('deleteItem').classList.remove('hidden');go('addPage');window.scrollTo(0,0);}
 document.getElementById('deleteItem').onclick=async()=>{if(!editing||!confirm('「'+editing.name+'」を削除しますか？'))return;try{await req('readwrite',s=>s.delete(editing.id));selected.delete(editing.id);resetForm();await refresh();go('closetPage')}catch(e){alert('削除できませんでした。')}};
 document.getElementById('addBtn').onclick=()=>{resetForm();go('addPage')};document.getElementById('stylingBtn').onclick=()=>go('stylingPage');document.getElementById('cancelAdd').onclick=()=>go('closetPage');
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.page==='addPage')resetForm();go(b.dataset.page)});
-document.getElementById('photoInput').onchange=e=>{const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{photoData=reader.result;const p=document.getElementById('preview');p.src=photoData;p.style.display='block'};reader.readAsDataURL(f)};
+document.getElementById('photoInput').onchange=e=>{const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{photoData=reader.result;originalPhotoData=photoData;const p=document.getElementById('preview');p.src=photoData;p.style.display='block';document.getElementById('photoAiStatus').textContent='写真を読み込みました。AI認識または背景除去を実行できます。';document.getElementById('restoreOriginal').classList.add('hidden')};reader.readAsDataURL(f)};
 document.getElementById('saveItem').onclick=async()=>{const name=document.getElementById('itemName').value.trim();if(!photoData||!name){alert('写真とアイテム名を入力してください。');return}const item={...editing,id:editing?.id||crypto.randomUUID(),name,category:document.getElementById('itemCategory').value,color:document.getElementById('itemColor').value.trim(),brand:document.getElementById('itemBrand').value.trim(),season:document.getElementById('itemSeason').value,memo:document.getElementById('itemMemo').value.trim(),photo:photoData,created:editing?.created||Date.now()};await req('readwrite',s=>s.put(item));resetForm();['itemName','itemColor','itemBrand','itemMemo','photoInput'].forEach(id=>document.getElementById(id).value='');photoData='';document.getElementById('preview').style.display='none';await refresh();go('closetPage')};
 function renderSelected(){const chosen=items.filter(x=>selected.has(x.id));document.getElementById('selectedItems').textContent=chosen.length?chosen.map(x=>`${x.category}：${x.name}`).join(' ／ '):'クローゼットから使いたい服の「＋」を押して選択してください。';document.getElementById('selectedItems').style.opacity=document.getElementById('useAllItems').checked?'.45':'1'}
 async function renderFavorites(){
@@ -275,7 +281,7 @@ async function refreshUsage(){
 
     usageData=d;
     el.textContent=
-      `画像生成：本日 ${d.image.used}/${d.image.limit} 回 ／ コーデ提案：本日 ${d.style.used}/${d.style.limit} 回（日本時間基準）`;
+      `画像生成 ${d.image.used}/${d.image.limit}回 ／ コーデ提案 ${d.style.used}/${d.style.limit}回 ／ 服のAI認識 ${d.analyze?.used??0}/${d.analyze?.limit??50}回 ／ 背景除去 ${d.background?.used??0}/${d.background?.limit??8}回（日本時間）`;
 
     if(styleButton){
       const reached=d.style.used>=d.style.limit;
@@ -316,6 +322,78 @@ async function compressPhoto(dataUrl){
     image.src=dataUrl;
   });
 }
+
+const AI_BASE='https://wardrobe-ai.matsuhomitsru.workers.dev';
+
+async function postPhotoTask(path, photo){
+  const response=await fetch(AI_BASE+path,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({photo:await compressPhoto(photo)})
+  });
+  const result=await response.json();
+  if(!response.ok||!result.success){
+    throw new Error(result.message||result.details||result.error||'AI処理に失敗しました。');
+  }
+  return result;
+}
+
+document.getElementById('analyzePhoto').onclick=async()=>{
+  if(!photoData){alert('先に服の写真を選択してください。');return}
+  const button=document.getElementById('analyzePhoto');
+  const status=document.getElementById('photoAiStatus');
+  button.disabled=true;status.textContent='AIが服の特徴を読み取っています…';
+  try{
+    const result=await postPhotoTask('/analyze',photoData);
+    const d=result.data||{};
+    const set=(id,value)=>{if(value!==undefined&&value!==null&&String(value).trim())document.getElementById(id).value=String(value)};
+    set('itemName',d.name);
+    set('itemColor',d.color);
+    set('itemBrand',d.brand==='不明'?'':d.brand);
+    set('itemMemo',d.memo);
+    const categoryMap={'バッグ':'小物','アクセサリー':'小物','その他':'小物'};
+    const category=categoryMap[d.category]||d.category;
+    const categoryEl=document.getElementById('itemCategory');
+    if(category&&Array.from(categoryEl.options).some(o=>o.value===category))categoryEl.value=category;
+    const seasonMap={'春':'春・秋','秋':'春・秋','春・秋':'春・秋','夏':'夏','冬':'冬','オールシーズン':'オールシーズン'};
+    const season=seasonMap[d.season]||d.season;
+    const seasonEl=document.getElementById('itemSeason');
+    if(season&&Array.from(seasonEl.options).some(o=>o.value===season))seasonEl.value=season;
+    status.textContent='AI認識が完了しました。内容を確認・修正してから登録してください。';
+    await refreshUsage();
+  }catch(error){
+    status.textContent='AI認識に失敗しました：'+error.message;
+  }finally{button.disabled=false}
+};
+
+document.getElementById('removeBackground').onclick=async()=>{
+  if(!photoData){alert('先に服の写真を選択してください。');return}
+  if(!confirm('背景除去を実行します。画像生成の利用枠を1回使用します。続けますか？'))return;
+  const button=document.getElementById('removeBackground');
+  const status=document.getElementById('photoAiStatus');
+  button.disabled=true;status.textContent='背景を除去しています…（少し時間がかかります）';
+  try{
+    const result=await postPhotoTask('/remove-background',photoData);
+    if(!result.imageDataUrl)throw new Error('加工後の画像が返ってきませんでした。');
+    photoData=result.imageDataUrl;
+    const preview=document.getElementById('preview');
+    preview.src=photoData;preview.style.display='block';
+    document.getElementById('restoreOriginal').classList.remove('hidden');
+    status.textContent='背景除去が完了しました。仕上がりを確認してから登録してください。';
+    await refreshUsage();
+  }catch(error){
+    status.textContent='背景除去に失敗しました：'+error.message;
+  }finally{button.disabled=false}
+};
+
+document.getElementById('restoreOriginal').onclick=()=>{
+  if(!originalPhotoData)return;
+  photoData=originalPhotoData;
+  const preview=document.getElementById('preview');
+  preview.src=photoData;preview.style.display='block';
+  document.getElementById('restoreOriginal').classList.add('hidden');
+  document.getElementById('photoAiStatus').textContent='元の写真に戻しました。';
+};
 
 document.getElementById('makeLooks').onclick=async()=>{
   const allMode=document.getElementById('useAllItems').checked;
