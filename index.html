@@ -75,7 +75,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
     <div id="loginError" role="status"></div>
   </div>
 </div>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 12.2</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 13</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -520,9 +520,33 @@ document.getElementById('makeLooks').onclick=async()=>{
   }
 };
 
-const importBtn=document.createElement('button');importBtn.textContent='写真付きデータを取り込む';importBtn.className=document.getElementById('addBtn').className;importBtn.style.marginTop='10px';document.getElementById('addBtn').parentElement.after(importBtn);
-const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;document.body.appendChild(importInput);importBtn.onclick=()=>importInput.click();
-importInput.onchange=async()=>{try{const incoming=JSON.parse(await importInput.files[0].text());if(!Array.isArray(incoming)||incoming.length!==8||incoming.some(x=>!x.id||!x.name||!x.photo?.startsWith('data:image/jpeg;base64,')))throw Error('invalid');if(!confirm('8着を取り込みます。既存のadidasのブルゾンは差し替えます。'))return;const old=await req('readonly',s=>s.getAll());await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);for(const x of incoming){const match=old.find(y=>y.id===x.id)||old.find(y=>y.name===x.name||(x.id==='A01'&&y.category==='アウター'&&/adidas.*ブルゾン/i.test(y.name)));store.put({...match,...x,id:match?.id||x.id,created:match?.created||Date.now()});}});await refresh();alert('8着の取り込みが完了しました。');}catch(e){alert('取り込みに失敗しました。JSONファイルを確認してください。');}finally{importInput.value='';}};
+const transferPanel=document.createElement('div');
+transferPanel.className='panel';
+transferPanel.innerHTML=`<b>ChatGPT連携 / DATA</b><p class="note">写真付きJSONを取り込み・書き出しできます。API料金はかかりません。</p><div class="actions"><button id="importData">データを取り込む</button><button id="exportCloset" class="secondary">服を書き出す</button><button id="backupData" class="secondary">全データをバックアップ</button></div><small class="note" id="transferStatus">復元も「データを取り込む」から。既存データは削除・上書きしません。</small>`;
+document.getElementById('addBtn').parentElement.after(transferPanel);
+const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;document.body.appendChild(importInput);
+const statusTransfer=t=>document.getElementById('transferStatus').textContent=t;
+const validImage=v=>typeof v==='string'&&/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(v);
+const txt=v=>typeof v==='string'?v.trim():'';
+function downloadData(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+function commitRows(storeName,rows){return new Promise((resolve,reject)=>{const tx=db.transaction(storeName,'readwrite');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);for(const row of rows)tx.objectStore(storeName).add(row)})}
+document.getElementById('importData').onclick=()=>{if(db)importInput.click()};
+document.getElementById('exportCloset').onclick=async()=>{try{downloadData({format:'wardrobe-v1',items:await req('readonly',s=>s.getAll())},'wardrobe-closet.json');statusTransfer('服の書き出しを開始しました。')}catch(e){statusTransfer('書き出しに失敗しました。')}};
+document.getElementById('backupData').onclick=async()=>{try{downloadData({format:'wardrobe-v1',items:await req('readonly',s=>s.getAll()),looks:favorites,images:await imageReq('readonly',s=>s.getAll())},'wardrobe-backup.json');statusTransfer('バックアップの書き出しを開始しました。')}catch(e){statusTransfer('書き出しに失敗しました。')}};
+importInput.onchange=async()=>{const file=importInput.files[0];if(!file)return;const button=document.getElementById('importData');button.disabled=true;try{
+if(!db)throw Error('アプリの読み込みを待ってください');if(file.size>100*1024*1024)throw Error('ファイルが大きすぎます（100MBまで）');
+const raw=JSON.parse(await file.text());const data=Array.isArray(raw)?{items:raw}:raw;
+if(!data||!['items','looks','images'].some(k=>Array.isArray(data[k]))||['items','looks','images'].some(k=>data[k]!=null&&!Array.isArray(data[k])))throw Error('対応していないJSON形式です');
+const old=await req('readonly',s=>s.getAll()), oldImages=await imageReq('readonly',s=>s.getAll());const newItems=[],newImages=[],newLooks=[];let skipped=0;
+for(const x of data.items||[]){if(!x||!txt(x.name)||!categories.slice(1).includes(x.category)||!validImage(x.photo))throw Error('服の情報または写真が不正です');if([...old,...newItems].some(y=>(x.id&&y.id===x.id)||y.photo===x.photo||(y.name===x.name&&y.category===x.category&&y.color===x.color&&y.brand===x.brand))){skipped++;continue}newItems.push({id:txt(x.id)||crypto.randomUUID(),name:txt(x.name),category:x.category,color:txt(x.color),brand:txt(x.brand),season:txt(x.season)||'オールシーズン',memo:txt(x.memo),photo:x.photo,created:Number(x.created)||Date.now()})}
+const imageMap=new Map();for(const x of data.images||[]){if(!x||!txt(x.id)||!validImage(x.dataUrl))throw Error('LOOKBOOK画像が不正です');const match=[...oldImages,...newImages].find(y=>y.dataUrl===x.dataUrl);const id=match?.id||crypto.randomUUID();imageMap.set(x.id,id);if(!match)newImages.push({id,dataUrl:x.dataUrl,title:txt(x.title),created:Number(x.created)||Date.now()})}
+for(const x of data.looks||[]){if(!x||!txt(x.title)||!Array.isArray(x.names)||x.names.some(n=>typeof n!=='string'))throw Error('コーデ情報が不正です');if([...favorites,...newLooks].some(y=>(x.id&&y.id===x.id)||(y.title===x.title&&JSON.stringify(y.names)===JSON.stringify(x.names)&&y.concept===txt(x.concept)))){skipped++;continue}let imageId=imageMap.get(x.imageId)||oldImages.find(y=>y.id===x.imageId)?.id||'';if(x.image){if(!validImage(x.image))throw Error('着用画像が不正です');imageId=crypto.randomUUID();newImages.push({id:imageId,dataUrl:x.image,title:txt(x.title),created:Date.now()})}newLooks.push({id:txt(x.id)||crypto.randomUUID(),title:txt(x.title),names:x.names,concept:txt(x.concept),style:txt(x.style),occasion:txt(x.occasion),note:txt(x.note),imageId,created:Number(x.created)||Date.now()})}
+const message=`服 ${newItems.length}着 / コーデ ${newLooks.length}件 / 画像 ${newImages.length}枚 / 重複スキップ ${skipped}件`;
+if(!confirm(message+'\n既存データは残したまま追加しますか？'))return;
+const merged=[...newLooks,...favorites];const serialized=JSON.stringify(merged);
+await new Promise((resolve,reject)=>{const tx=db.transaction([STORE,IMAGE_STORE],'readwrite');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);for(const x of newItems)tx.objectStore(STORE).add(x);for(const x of newImages)tx.objectStore(IMAGE_STORE).add(x)});
+localStorage.setItem(FAV_KEY,serialized);favorites=merged;await refresh();renderFavorites();renderLookbook();statusTransfer('取り込み完了：'+message);alert('取り込み完了：'+message);
+}catch(e){statusTransfer('取り込みエラー：'+e.message);alert('取り込みを完了できませんでした。既存データは削除していません。'+e.message)}finally{importInput.value='';button.disabled=false}};
 
 async function initializeCloset(){if(!db)db=await openDB();await refresh();await refreshUsage()}
 verifyLogin().then(ok=>{if(ok)initializeCloset().catch(()=>alert('保存データを読み込めませんでした。アプリを開き直してください。'))});
