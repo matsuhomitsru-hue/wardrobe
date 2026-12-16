@@ -54,10 +54,28 @@ input[type=file]{padding:10px;font-size:11px}
 small.note{color:#888;font-size:10px;line-height:1.6;display:block;margin-top:10px}
 footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-top:35px}
 @media(min-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}main{padding-top:30px}.photo{aspect-ratio:4/4.5}}
+
+#loginGate{position:fixed;inset:0;z-index:100;background:#f4f3f0;display:flex;align-items:center;justify-content:center;padding:24px}
+#loginCard{width:min(100%,380px);background:#fff;border:1px solid #deddd8;border-radius:18px;padding:24px}
+#loginCard h1{font-size:25px;margin:0 0 8px}#loginCard p{font-size:12px;color:#777;line-height:1.7}
+#loginError{font-size:11px;color:#a22;min-height:18px;margin-top:8px}
 </style>
 </head>
 <body>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 11</div></header>
+<div id="loginGate">
+  <div id="loginCard">
+    <div class="brand">WARDROBE</div><div class="sub">PRIVATE CLOSET</div>
+    <h1 style="margin-top:28px">Welcome back.</h1>
+    <p>専用パスワードを入力して、クローゼットにログインしてください。</p>
+    <form id="loginForm">
+      <label for="loginPassword">パスワード</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" required>
+      <button id="loginButton" type="submit" style="width:100%;margin-top:14px">ログイン</button>
+    </form>
+    <div id="loginError" role="status"></div>
+  </div>
+</div>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 12</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -118,6 +136,15 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
 <nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button><button data-page="lookbookPage">▤<br>LOOKBOOK</button></nav>
 <script>
 let usageData=null, originalPhotoData='';
+const AUTH_KEY='wardrobe-auth-token-v1';
+let authToken=localStorage.getItem(AUTH_KEY)||'';
+const AI_BASE='https://wardrobe-ai.matsuhomitsru.workers.dev';
+function authHeaders(extra={}){return {...extra,...(authToken?{Authorization:'Bearer '+authToken}:{})}}
+async function apiFetch(url,options={}){const headers=authHeaders(options.headers||{});const response=await fetch(url,{...options,headers});if(response.status===401){authToken='';localStorage.removeItem(AUTH_KEY);showLogin('セッションの有効期限が切れました。再度ログインしてください。')}return response}
+function showLogin(message=''){document.getElementById('loginGate').classList.remove('hidden');document.getElementById('loginError').textContent=message}
+function hideLogin(){document.getElementById('loginGate').classList.add('hidden')}
+document.getElementById('loginForm').addEventListener('submit',async e=>{e.preventDefault();const button=document.getElementById('loginButton');const error=document.getElementById('loginError');button.disabled=true;button.textContent='確認中…';error.textContent='';try{const response=await fetch(AI_BASE+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('loginPassword').value})});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||result.error||'ログインできませんでした。');authToken=result.token;localStorage.setItem(AUTH_KEY,authToken);document.getElementById('loginPassword').value='';hideLogin();await refreshUsage()}catch(err){error.textContent=err.message||'ログインに失敗しました。'}finally{button.disabled=false;button.textContent='ログイン'}});
+async function verifyLogin(){if(!authToken){showLogin();return false}try{const r=await fetch(AI_BASE+'/auth/verify',{headers:{Authorization:'Bearer '+authToken},cache:'no-store'});if(!r.ok)throw new Error('認証が必要です');hideLogin();return true}catch{authToken='';localStorage.removeItem(AUTH_KEY);showLogin();return false}}
 const DB='wardrobe-db-v1', STORE='items', IMAGE_STORE='generatedImages', FAV_KEY='wardrobe-favorites-v1'; let db, items=[], selected=new Set(), filter='すべて', photoData='', editing=null, favorites=JSON.parse(localStorage.getItem(FAV_KEY)||'[]');
 const categories=['すべて','アウター','トップス','インナー','パンツ','シューズ','小物'];
 function openDB(){return new Promise((resolve,reject)=>{
@@ -271,7 +298,7 @@ async function refreshUsage(){
   const styleButton=document.getElementById('makeLooks');
 
   try{
-    const r=await fetch(
+    const r=await apiFetch(
       'https://wardrobe-ai.matsuhomitsru.workers.dev/usage',
       {cache:'no-store'}
     );
@@ -323,10 +350,8 @@ async function compressPhoto(dataUrl){
   });
 }
 
-const AI_BASE='https://wardrobe-ai.matsuhomitsru.workers.dev';
-
 async function postPhotoTask(path, photo){
-  const response=await fetch(AI_BASE+path,{
+  const response=await apiFetch(AI_BASE+path,{
     method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({photo:await compressPhoto(photo)})
@@ -405,7 +430,7 @@ document.getElementById('makeLooks').onclick=async()=>{
   button.disabled=true;button.textContent='AIがコーデを考えています…';
   target.innerHTML='<div class="panel">選んだ服の色・カテゴリー・シルエットをもとに、3パターンを考えています。少し待ってね。</div>';
   try{
-    const response=await fetch('https://wardrobe-ai.matsuhomitsru.workers.dev/style',{
+    const response=await apiFetch('https://wardrobe-ai.matsuhomitsru.workers.dev/style',{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         clothes:chosen.map(x=>({id:x.id,name:x.name,category:x.category,color:x.color||'',brand:x.brand||'',season:x.season||'',memo:x.memo||''})),
@@ -448,7 +473,7 @@ document.getElementById('makeLooks').onclick=async()=>{
           const outfitItems=validIds.map(id=>chosen.find(x=>x.id===id)).filter(Boolean).slice(0,6);
           if(!outfitItems.length)throw new Error('このコーデに使う服の写真がありません。');
           const photos=await Promise.all(outfitItems.map(x=>compressPhoto(x.photo)));
-          const response=await fetch('https://wardrobe-ai.matsuhomitsru.workers.dev/image',{
+          const response=await apiFetch('https://wardrobe-ai.matsuhomitsru.workers.dev/image',{
             method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({
               clothes:outfitItems.map((x,index)=>({name:x.name,category:x.category,color:x.color||'',brand:x.brand||'',memo:x.memo||'',photo:photos[index]})),
@@ -499,6 +524,6 @@ const importBtn=document.createElement('button');importBtn.textContent='写真�
 const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;document.body.appendChild(importInput);importBtn.onclick=()=>importInput.click();
 importInput.onchange=async()=>{try{const incoming=JSON.parse(await importInput.files[0].text());if(!Array.isArray(incoming)||incoming.length!==8||incoming.some(x=>!x.id||!x.name||!x.photo?.startsWith('data:image/jpeg;base64,')))throw Error('invalid');if(!confirm('8着を取り込みます。既存のadidasのブルゾンは差し替えます。'))return;const old=await req('readonly',s=>s.getAll());await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);for(const x of incoming){const match=old.find(y=>y.id===x.id)||old.find(y=>y.name===x.name||(x.id==='A01'&&y.category==='アウター'&&/adidas.*ブルゾン/i.test(y.name)));store.put({...match,...x,id:match?.id||x.id,created:match?.created||Date.now()});}});await refresh();alert('8着の取り込みが完了しました。');}catch(e){alert('取り込みに失敗しました。JSONファイルを確認してください。');}finally{importInput.value='';}};
 
-openDB().then(async x=>{db=x;await refresh()}).catch(()=>alert('このブラウザでは保存機能を利用できません。SafariまたはChromeで開いてください。'));
+verifyLogin().then(ok=>{if(ok)openDB().then(async x=>{db=x;await refresh();await refreshUsage()}).catch(()=>alert('このブラウザでは保存機能を利用できません。SafariまたはChromeで開いてください。'))});
 </script>
 </body></html>
