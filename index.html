@@ -75,7 +75,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
     <div id="loginError" role="status"></div>
   </div>
 </div>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 14</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 14.1</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -550,5 +550,36 @@ localStorage.setItem(FAV_KEY,serialized);favorites=merged;await refresh();render
 
 async function initializeCloset(){if(!db)db=await openDB();await refresh();await refreshUsage()}
 verifyLogin().then(ok=>{if(ok)initializeCloset().catch(()=>alert('保存データを読み込めませんでした。アプリを開き直してください。'))});
+</script>
+
+<script>
+(() => {
+  const current = '14.1';
+  const root = new URL('./', location.href);
+  let checking = false;
+  let latest = null;
+  const panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;top:env(safe-area-inset-top,0px);left:12px;right:12px;z-index:99999;background:#222;color:white;padding:12px;border-radius:12px;box-shadow:0 4px 18px #0004;display:none;font:14px system-ui';
+  const msg = document.createElement('span');
+  const btn = document.createElement('button');
+  btn.textContent = '最新版に更新';
+  btn.style.cssText = 'margin-left:10px;padding:8px 12px;border:0;border-radius:8px;background:white;color:#222;cursor:pointer';
+  panel.append(msg,btn); document.body.append(panel);
+  const newer = (a,b) => {const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;};
+  async function check(manual=false) {
+    if(checking)return; checking=true;
+    try {
+      const u=new URL('version.json',root);u.searchParams.set('_',Date.now());
+      const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('version unavailable');
+      const d=await r.json();if(typeof d.version!=='string'||!/^\d+(\.\d+)*$/.test(d.version))throw Error('invalid version');
+      if(newer(d.version,current)){latest=d.version;msg.textContent='新しいバージョン BETA '+latest+' があります';panel.style.display='block';}
+      else if(manual)alert('現在のバージョン：BETA '+current+'（最新版）');
+    }catch(e){if(manual)alert('更新を確認できませんでした。時間をおいて再試行してください。');}finally{checking=false;}
+  }
+  btn.onclick=()=>{if(!latest)return;const u=new URL('index.html',root);u.searchParams.set('v',latest);u.searchParams.set('_',Date.now());location.replace(u.href);};
+  const manual=document.createElement('button');manual.textContent='更新確認';manual.type='button';manual.style.cssText='font-size:10px;padding:5px 8px;margin-left:8px;border:1px solid #aaa;border-radius:6px;background:transparent;color:inherit';manual.onclick=()=>check(true);
+  const header=document.querySelector('header');if(header)header.lastElementChild.append(manual);
+  check();setInterval(()=>{if(!document.hidden)check();},300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});window.addEventListener('pageshow',()=>check());
+})();
 </script>
 </body></html>
