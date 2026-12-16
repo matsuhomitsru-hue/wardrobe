@@ -75,7 +75,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
     <div id="loginError" role="status"></div>
   </div>
 </div>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 13</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">BETA 14</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -117,7 +117,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <label style="display:flex;align-items:center;gap:8px;margin-top:14px"><input type="checkbox" id="useAllItems" style="width:auto">選択した服ではなく、クローゼット全体から提案する</label>
   <button id="makeLooks" style="margin-top:14px;width:100%">コーディネートを提案</button></div>
   <div id="looks"></div>
-  <div class="panel" id="usagePanel"><b style="font-size:13px">今日のAI利用状況</b><p id="usageText" style="font-size:12px;color:#777;margin:8px 0 0">利用状況を確認しています…</p></div>
+  <div class="panel" id="usagePanel"><b style="font-size:13px">AI利用状況</b><p id="usageText" style="font-size:12px;color:#777;margin:8px 0 0;white-space:pre-line;line-height:1.8">利用状況を確認しています…</p></div>
   <div class="fav-panel"><h2 style="font-size:17px">Saved looks.</h2><div id="favorites"></div></div>
   <small class="note">選択した服の情報をWARDROBE AIに送り、手持ちのアイテムだけで3パターン提案します。生成画像とお気に入りはこの端末のブラウザ内に保存されます。</small>
 </section>
@@ -308,7 +308,7 @@ async function refreshUsage(){
 
     usageData=d;
     el.textContent=
-      `画像生成 ${d.image.used}/${d.image.limit}回 ／ コーデ提案 ${d.style.used}/${d.style.limit}回 ／ 服のAI認識 ${d.analyze?.used??0}/${d.analyze?.limit??50}回 ／ 背景除去 ${d.background?.used??0}/${d.background?.limit??8}回（日本時間）`;
+      `本日の画像生成 ${d.image.used}/${d.image.limit}回（残り${Math.max(0,d.image.limit-d.image.used)}回）\n今月の画像生成 ${d.monthlyImage?.used ?? "未取得"}回（記録開始以降）\n月間API予算 $5（OpenAI組織全体）／ 着用画像 Low\nコーデ提案 ${d.style.used}/${d.style.limit}回 ／ 服のAI認識 ${d.analyze?.used??0}/${d.analyze?.limit??50}回 ／ 背景除去 ${d.background?.used??0}/${d.background?.limit??8}回（日本時間）`;
 
     if(styleButton){
       const reached=d.style.used>=d.style.limit;
@@ -485,7 +485,7 @@ document.getElementById('makeLooks').onclick=async()=>{
             })
           });
           const result=await response.json();
-          if(!response.ok||!result.success)throw new Error(result.message||result.details||result.error||'画像生成に失敗しました。');
+          if(!response.ok||!result.success)throw new Error(result.message||result.error||result.details||'画像生成に失敗しました。');
           generatedImg.src=result.imageDataUrl;
           downloadLink.href=result.imageDataUrl;
           generatedImageId=crypto.randomUUID();
