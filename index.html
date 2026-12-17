@@ -75,7 +75,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
     <div id="loginError" role="status"></div>
   </div>
 </div>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">v1.0</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">v1.1</div></header>
 <main>
 <section id="closetPage">
   <h1>My closet.</h1><p class="lead">手持ちの服を登録して、自分だけのクローゼットを作ろう。</p>
@@ -131,9 +131,9 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <div id="lookFilters" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button class="secondary" data-look-filter="all">すべて</button><button class="secondary" data-look-filter="star">♥ お気に入り</button><button class="secondary" data-look-filter="image">画像あり</button></div><div id="lookbookGrid" class="lookbook-grid"></div>
   <small class="note">保存データと画像はこの端末のブラウザ内に保存されます。ブラウザのデータを消去すると失われる場合があります。</small>
 </section>
-<footer>WARDROBE / PRIVATE CLOSET</footer>
+<section id="shoppingPage" class="hidden"><h1>My wishlist.</h1><p class="lead">今のクローゼットに、新しい可能性を。</p><div class="stats"><div class="stat"><b id="wishCount">0</b><span>WISHES</span></div><div class="stat"><b id="wishTotal">¥0</b><span>TOTAL / 入力済み価格</span></div></div><button id="wishAdd">＋ 欲しい服を登録</button><form id="wishForm" class="panel hidden"><label>商品写真（任意）</label><input id="wishPhoto" type="file" accept="image/*"><img id="wishPreview" class="preview" alt="商品写真"><label>商品名</label><input id="wishName" required maxlength="150"><div class="formrow"><div><label>ブランド</label><input id="wishBrand" maxlength="100"></div><div><label>価格（円）</label><input id="wishPrice" type="number" min="0" max="999999999" step="1"></div><div><label>カテゴリ</label><select id="wishCategory"></select></div><div><label>色</label><input id="wishColor" maxlength="100"></div></div><label>商品URL</label><input id="wishUrl" type="url" placeholder="https://..."><label>メモ</label><textarea id="wishMemo" maxlength="2000"></textarea><div class="actions"><button id="wishSave" type="submit">保存</button><button id="wishCancel" type="button" class="secondary">キャンセル</button></div></form><div class="grid" id="wishGrid" style="margin-top:16px"></div><small class="note">購入候補はこの端末に保存されます。AIによる相性分析は今後追加予定。</small></section><footer>WARDROBE / PRIVATE CLOSET</footer>
 </main>
-<nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button><button data-page="lookbookPage">▤<br>LOOKBOOK</button></nav>
+<nav><button class="active" data-page="closetPage">▦<br>クローゼット</button><button data-page="addPage">＋<br>登録</button><button data-page="stylingPage">✳<br>スタイリング</button><button data-page="lookbookPage">▤<br>LOOKBOOK</button><button data-page="shoppingPage">◇<br>SHOPPING</button></nav>
 <script>
 let usageData=null, originalPhotoData='';
 const AUTH_KEY='wardrobe-auth-token-v1';
@@ -148,9 +148,10 @@ async function verifyLogin(){if(!authToken){showLogin();return false}try{const r
 const DB='wardrobe-db-v1', STORE='items', IMAGE_STORE='generatedImages', FAV_KEY='wardrobe-favorites-v1'; let db, items=[], selected=new Set(), filter='すべて', photoData='', editing=null, favorites=JSON.parse(localStorage.getItem(FAV_KEY)||'[]');
 const categories=['すべて','アウター','トップス','インナー','パンツ','シューズ','小物'];
 function openDB(){return new Promise((resolve,reject)=>{
-  const r=indexedDB.open(DB,2);
+  const r=indexedDB.open(DB,3);
   r.onupgradeneeded=()=>{
     const d=r.result;
+    if(!d.objectStoreNames.contains("wishlist"))d.createObjectStore("wishlist",{keyPath:"id"});
     if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id'});
     if(!d.objectStoreNames.contains(IMAGE_STORE))d.createObjectStore(IMAGE_STORE,{keyPath:'id'});
   };
@@ -159,7 +160,7 @@ function openDB(){return new Promise((resolve,reject)=>{
 function req(mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,mode),s=tx.objectStore(STORE),r=fn(s);tx.oncomplete=()=>resolve(r.result);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);r.onerror=()=>reject(r.error)})}
 function imageReq(mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(IMAGE_STORE,mode),s=tx.objectStore(IMAGE_STORE),r=fn(s);tx.oncomplete=()=>resolve(r.result);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);r.onerror=()=>reject(r.error)})}
 async function refresh(){items=await req('readonly',s=>s.getAll());render()}
-function go(page){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='stylingPage'){renderSelected();renderFavorites();refreshUsage()}if(page==='lookbookPage'){renderLookbook()}}
+function go(page){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));document.getElementById(page).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='stylingPage'){renderSelected();renderFavorites();refreshUsage()}if(page==='lookbookPage'){renderLookbook()}if(page==='shoppingPage'){renderWishes()}}
 function render(){document.getElementById('totalCount').textContent=items.length;document.getElementById('selectedCount').textContent=selected.size;document.getElementById('categoryCount').textContent=new Set(items.map(x=>x.category)).size;
 const fs=document.getElementById('filters');fs.innerHTML='';categories.forEach(c=>{const b=document.createElement('button');b.textContent=c;b.className=c===filter?'active':'';b.onclick=()=>{filter=c;render()};fs.appendChild(b)});
 const grid=document.getElementById('itemGrid');grid.innerHTML='';const q=document.getElementById('closetSearch').value.trim().toLowerCase();const shown=items.filter(x=>(filter==='すべて'||x.category===filter)&&[x.name,x.color,x.brand,x.category,x.memo].join(' ').toLowerCase().includes(q));
@@ -587,19 +588,20 @@ function downloadData(data,name){const url=URL.createObjectURL(new Blob([JSON.st
 function commitRows(storeName,rows){return new Promise((resolve,reject)=>{const tx=db.transaction(storeName,'readwrite');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);for(const row of rows)tx.objectStore(storeName).add(row)})}
 document.getElementById('importData').onclick=()=>{if(db)importInput.click()};
 document.getElementById('exportCloset').onclick=async()=>{try{downloadData({format:'wardrobe-v1',items:await req('readonly',s=>s.getAll())},'wardrobe-closet.json');statusTransfer('服の書き出しを開始しました。')}catch(e){statusTransfer('書き出しに失敗しました。')}};
-document.getElementById('backupData').onclick=async()=>{try{downloadData({format:'wardrobe-v1',items:await req('readonly',s=>s.getAll()),looks:favorites,images:await imageReq('readonly',s=>s.getAll())},'wardrobe-backup-'+new Date().toISOString().slice(0,10)+'.json');statusTransfer('バックアップの書き出しを開始しました。')}catch(e){statusTransfer('書き出しに失敗しました。')}};
+document.getElementById('backupData').onclick=async()=>{try{downloadData({format:'wardrobe-v1',items:await req('readonly',s=>s.getAll()),wishlist:await wishReq("readonly",s=>s.getAll()),looks:favorites,images:await imageReq('readonly',s=>s.getAll())},'wardrobe-backup-'+new Date().toISOString().slice(0,10)+'.json');statusTransfer('バックアップの書き出しを開始しました。')}catch(e){statusTransfer('書き出しに失敗しました。')}};
 importInput.onchange=async()=>{const file=importInput.files[0];if(!file)return;const button=document.getElementById('importData');button.disabled=true;try{
 if(!db)throw Error('アプリの読み込みを待ってください');if(file.size>100*1024*1024)throw Error('ファイルが大きすぎます（100MBまで）');
 const raw=JSON.parse(await file.text());const data=Array.isArray(raw)?{items:raw}:raw;
-if(!data||!['items','looks','images'].some(k=>Array.isArray(data[k]))||['items','looks','images'].some(k=>data[k]!=null&&!Array.isArray(data[k])))throw Error('対応していないJSON形式です');
+if(!data||!['items','looks','images','wishlist'].some(k=>Array.isArray(data[k]))||['items','looks','images','wishlist'].some(k=>data[k]!=null&&!Array.isArray(data[k])))throw Error('対応していないJSON形式です');
 const old=await req('readonly',s=>s.getAll()), oldImages=await imageReq('readonly',s=>s.getAll());const newItems=[],newImages=[],newLooks=[];let skipped=0;
 for(const x of data.items||[]){if(!x||!txt(x.name)||!categories.slice(1).includes(x.category)||!validImage(x.photo))throw Error('服の情報または写真が不正です');if([...old,...newItems].some(y=>(x.id&&y.id===x.id)||y.photo===x.photo)){skipped++;continue}newItems.push({id:txt(x.id)||crypto.randomUUID(),name:txt(x.name),category:x.category,color:txt(x.color),brand:txt(x.brand),season:txt(x.season)||'オールシーズン',memo:txt(x.memo),photo:x.photo,created:Number(x.created)||Date.now()})}
 const imageMap=new Map();for(const x of data.images||[]){if(!x||!txt(x.id)||!validImage(x.dataUrl))throw Error('LOOKBOOK画像が不正です');const match=[...oldImages,...newImages].find(y=>y.dataUrl===x.dataUrl);const id=match?.id||crypto.randomUUID();imageMap.set(x.id,id);if(!match)newImages.push({id,dataUrl:x.dataUrl,title:txt(x.title),created:Number(x.created)||Date.now()})}
 for(const x of data.looks||[]){if(!x||!txt(x.title)||!Array.isArray(x.names)||x.names.some(n=>typeof n!=='string'))throw Error('コーデ情報が不正です');if([...favorites,...newLooks].some(y=>(x.id&&y.id===x.id)||(y.title===x.title&&JSON.stringify(y.names)===JSON.stringify(x.names)&&y.concept===txt(x.concept)))){skipped++;continue}let imageId=imageMap.get(x.imageId)||oldImages.find(y=>y.id===x.imageId)?.id||'';if(x.image){if(!validImage(x.image))throw Error('着用画像が不正です');imageId=crypto.randomUUID();newImages.push({id:imageId,dataUrl:x.image,title:txt(x.title),created:Date.now()})}newLooks.push({id:txt(x.id)||crypto.randomUUID(),title:txt(x.title),names:x.names,concept:txt(x.concept),style:txt(x.style),occasion:txt(x.occasion),note:txt(x.note),styling:txt(x.styling),starred:!!x.starred,itemIds:Array.isArray(x.itemIds)?x.itemIds.filter(id=>typeof id==='string'):[],imageId,created:Number(x.created)||Date.now()})}
-const message=`服 ${newItems.length}着 / コーデ ${newLooks.length}件 / 画像 ${newImages.length}枚 / 重複スキップ ${skipped}件`;
+const newWishes=[];const oldWishes=await wishReq("readonly",s=>s.getAll());for(const x of data.wishlist||[]){if(!x||!txt(x.name)||!txt(x.id)||(x.photo&&!validImage(x.photo)))throw Error("購入候補が不正です");if([...oldWishes,...newWishes].some(y=>y.id===x.id)){skipped++;continue}newWishes.push({id:x.id,name:txt(x.name),brand:txt(x.brand),category:txt(x.category),color:txt(x.color),url:txt(x.url),memo:txt(x.memo),photo:x.photo||"",price:x.price==null?null:Math.max(0,Number(x.price)||0),created:Number(x.created)||Date.now()})}
+const message=`購入候補 ${newWishes.length}件 / 服 ${newItems.length}着 / コーデ ${newLooks.length}件 / 画像 ${newImages.length}枚 / 重複スキップ ${skipped}件`;
 if(!confirm(message+'\n既存データは残したまま追加しますか？'))return;
 const merged=[...newLooks,...favorites];const serialized=JSON.stringify(merged);
-await new Promise((resolve,reject)=>{const tx=db.transaction([STORE,IMAGE_STORE],'readwrite');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);for(const x of newItems)tx.objectStore(STORE).add(x);for(const x of newImages)tx.objectStore(IMAGE_STORE).add(x)});
+await new Promise((resolve,reject)=>{const tx=db.transaction([STORE,IMAGE_STORE,"wishlist"],'readwrite');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);for(const x of newWishes)tx.objectStore("wishlist").add(x);for(const x of newItems)tx.objectStore(STORE).add(x);for(const x of newImages)tx.objectStore(IMAGE_STORE).add(x)});
 localStorage.setItem(FAV_KEY,serialized);favorites=merged;await refresh();renderFavorites();renderLookbook();statusTransfer('取り込み完了：'+message);alert('取り込み完了：'+message);
 }catch(e){statusTransfer('取り込みエラー：'+e.message);alert('取り込みを完了できませんでした。既存データは削除していません。'+e.message)}finally{importInput.value='';button.disabled=false}};
 
@@ -612,13 +614,24 @@ document.getElementById('batchPhotos').onchange=async e=>{if(batchBusy)return;co
 document.getElementById('batchAnalyze').onclick=async()=>{if(batchBusy||!batchRows.length)return;if(!confirm(batchRows.length+'枚をAI認識します。API料金が発生します。続けますか？'))return;batchLock(true);try{for(let i=0;i<batchRows.length;i++){batchStatus.textContent=(i+1)+' / '+batchRows.length+' 枚を認識中';const r=batchRows[i];try{const d=(await postPhotoTask('/analyze',r.photo)).data||{};for(const k of ['name','color','brand','memo'])if(d[k]&&d[k]!=='不明')r[k]=d[k];r.category=categories.slice(1).includes(d.category)?d.category:'小物';r.season=({'春':'春・秋','秋':'春・秋','夏':'夏','冬':'冬'})[d.season]||'オールシーズン';}catch(e){batchStatus.textContent='認識を中断：'+e.message;return;}}batchStatus.textContent='認識完了。内容を確認して登録してください。';}finally{showBatch();batchLock(false);refreshUsage();}};
 document.getElementById('batchSave').onclick=async()=>{if(batchBusy||!batchRows.length||!db)return;if(batchRows.some(r=>!r.name.trim())){alert('すべての服の名前を入力してください。');return;}batchLock(true);try{await commitRows(STORE,batchRows);batchRows=[];showBatch();document.getElementById('batchPhotos').value='';await refresh();batchStatus.textContent='登録完了';go('closetPage');}catch(e){batchStatus.textContent='保存できませんでした。空き容量などを確認してください。';}finally{batchLock(false);}};
 
+
+const W=id=>document.getElementById('wish'+id);
+let wishEdit=null,wishImage='',wishBusy=false;
+for(const c of categories.slice(1))W('Category').add(new Option(c,c));
+function wishReq(mode,fn){return new Promise((ok,no)=>{const tx=db.transaction('wishlist',mode),r=fn(tx.objectStore('wishlist'));tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(tx.error);});}
+function wishOpen(x={}){wishEdit=x.id||null;wishImage=x.photo||'';W('Form').reset();for(const k of ['Name','Brand','Price','Category','Color','Url','Memo'])W(k).value=x[k.toLowerCase()]??(k==='Category'?'トップス':'');W('Preview').src=wishImage;W('Preview').style.display=wishImage?'block':'none';W('Form').classList.remove('hidden');W('Form').scrollIntoView({block:'nearest'});}
+W('Add').onclick=()=>{if(!wishBusy)wishOpen()};W('Cancel').onclick=()=>{if(!wishBusy)W('Form').classList.add('hidden')};
+W('Photo').onchange=async()=>{const f=W('Photo').files[0];if(!f)return;wishBusy=true;W('Save').disabled=true;try{const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)});wishImage=await compressPhoto(data);W('Preview').src=wishImage;W('Preview').style.display='block'}catch{alert('写真を読み込めませんでした')}finally{wishBusy=false;W('Save').disabled=false}};
+W('Form').onsubmit=async e=>{e.preventDefault();if(!db||wishBusy)return;const x={id:wishEdit||crypto.randomUUID(),photo:wishImage,created:Date.now()};for(const k of ['Name','Brand','Category','Color','Url','Memo'])x[k.toLowerCase()]=W(k).value.trim();x.price=W('Price').value===''?null:Number(W('Price').value);if(!x.name)return;if(x.url&&!/^https?:\/\//i.test(x.url)){alert('http または https のURLを入力してください');return}wishBusy=true;W('Save').disabled=true;try{await wishReq('readwrite',s=>s.put(x));W('Form').classList.add('hidden');await renderWishes()}catch{alert('保存できませんでした')}finally{wishBusy=false;W('Save').disabled=false}};
+async function renderWishes(){if(!db)return;const rows=await wishReq('readonly',s=>s.getAll());rows.sort((a,b)=>b.created-a.created);W('Count').textContent=rows.length;W('Total').textContent='¥'+rows.reduce((a,x)=>a+(Number(x.price)||0),0).toLocaleString('ja-JP');const grid=W('Grid');grid.replaceChildren();if(!rows.length){const d=document.createElement('div');d.className='empty';d.textContent='欲しい服を登録してみよう。';grid.append(d)}for(const x of rows){const card=document.createElement('article');card.className='item';const photo=document.createElement('div');photo.className='photo';if(x.photo){const img=document.createElement('img');img.src=x.photo;img.loading='lazy';photo.append(img)}else photo.textContent='NO IMAGE';const info=document.createElement('div');info.className='info';for(const [cls,t] of [['tag',x.category+' / '+x.color],['name',x.name],['meta',x.brand],['name',x.price==null?'価格未入力':'¥'+Number(x.price).toLocaleString('ja-JP')],['meta',x.memo]]){const d=document.createElement('div');d.className=cls;d.textContent=t;d.style.overflowWrap='anywhere';info.append(d)}if(/^https?:\/\//i.test(x.url)){const a=document.createElement('a');a.href=x.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='商品ページ ↗';a.style.cssText='display:block;margin:10px 0;font-size:12px;color:#222';info.append(a)}const edit=document.createElement('button');edit.className='secondary';edit.textContent='編集';edit.onclick=()=>{if(!wishBusy)wishOpen(x)};const del=document.createElement('button');del.className='secondary';del.textContent='削除';del.onclick=async()=>{if(wishBusy||!confirm('この購入候補を削除しますか？'))return;try{await wishReq('readwrite',s=>s.delete(x.id));if(wishEdit===x.id)W('Form').classList.add('hidden');await renderWishes()}catch{alert('削除できませんでした')}};info.append(edit,del);card.append(photo,info);grid.append(card)}}
+
 async function initializeCloset(){if(!db)db=await openDB();await refresh();await refreshUsage()}
 verifyLogin().then(ok=>{if(ok)initializeCloset().catch(()=>alert('保存データを読み込めませんでした。アプリを開き直してください。'))});
 </script>
 
 <script>
 (() => {
-  const current = '16.0';
+  const current = '16.1';
   const root = new URL('./', location.href);
   let checking = false;
   let latest = null;
@@ -637,7 +650,7 @@ verifyLogin().then(ok=>{if(ok)initializeCloset().catch(()=>alert('保存デー�
       const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('version unavailable');
       const d=await r.json();if(typeof d.version!=='string'||!/^\d+(\.\d+)*$/.test(d.version))throw Error('invalid version');
       if(newer(d.version,current)){latest=d.version;msg.textContent='新しいバージョン '+(d.label||latest)+' があります';panel.style.display='block';}
-      else if(manual)alert('現在のバージョン：v1.0'+'（最新版）');
+      else if(manual)alert('現在のバージョン：v1.1'+'（最新版）');
     }catch(e){if(manual)alert('更新を確認できませんでした。時間をおいて再試行してください。');}finally{checking=false;}
   }
   btn.onclick=()=>{if(!latest)return;const u=new URL('index.html',root);u.searchParams.set('v',latest);u.searchParams.set('_',Date.now());location.replace(u.href);};
