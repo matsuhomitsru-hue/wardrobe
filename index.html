@@ -75,7 +75,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
     <div id="loginError" role="status"></div>
   </div>
 </div>
-<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">v2.2</div></header>
+<header><div><div class="brand">WARDROBE</div><div class="sub">YOUR PERSONAL CLOSET</div></div><div style="font-size:10px;color:#777">v2.2.1</div></header>
 <main>
 <section id="homePage"><p class="eyebrow">MY PERSONAL CLOSET</p><h1 class="hero">What to wear.</h1><p class="lead">今日のスタイルを、ここから。</p><div class="homegrid"><button data-home="closetPage"><span>01 / CLOSET</span><strong>持っている服</strong><small id="homeCount">クローゼットを見る</small></button><button data-home="stylingPage"><span>02 / STYLE</span><strong>コーデを考える</strong><small>AIスタイリング</small></button><button data-home="shoppingPage"><span>03 / SHOPPING</span><strong>次に買う服</strong><small>買い足し提案</small></button><button data-home="lookbookPage"><span>04 / LOOKBOOK</span><strong>お気に入り</strong><small>保存したコーデ</small></button></div><div class="homeheading"><h2>Recently added.</h2><button class="secondary" data-home="closetPage">すべて見る</button></div><div id="homeRecent" class="recentgrid"></div><button id="homeAdd" class="wide">＋ 服を登録</button></section><section id="settingsPage" class="hidden"><h1>Settings.</h1><p class="lead">データ管理とAI利用状況</p></section><section id="closetPage" class="hidden">
   <div class="closetHead"><div><h1>My closet.</h1><p class="lead"><span id="closetTotal">0</span> items</p></div><button id="closetAdd">＋ 登録</button></div>
@@ -119,7 +119,7 @@ footer{text-align:center;color:#999;font-size:9px;letter-spacing:.12em;margin-to
   <div id="looks"></div>
   <div class="panel" id="usagePanel"><b style="font-size:13px">AI利用状況</b><p id="usageText" style="font-size:12px;color:#777;margin:8px 0 0;white-space:pre-line;line-height:1.8">利用状況を確認しています…</p></div>
   <div class="fav-panel"><h2 style="font-size:17px">Saved looks.</h2><div id="favorites"></div></div>
-  <small class="note">選択した服の情報をWARDROBE AIに送り、手持ちのアイテムだけで3パターン提案します。生成画像とお気に入りはこの端末のブラウザ内に保存されます。</small>
+  <small class="note">選んだ服は必ず着用し、手持ち全体から最大2コーデを提案。着用画像も自動生成します（最大2回分の画像生成枠を使用）。生成画像とお気に入りはこの端末のブラウザ内に保存されます。</small>
 </section>
 <section id="lookbookPage" class="hidden">
   <h1>My lookbook.</h1>
@@ -348,6 +348,7 @@ async function renderLookbook(){
 }
 
 document.getElementById('useAllItems').onchange=renderSelected;
+let stylingBusy=false;
 async function refreshUsage(){
   const el=document.getElementById('usageText');
   const styleButton=document.getElementById('makeLooks');
@@ -365,7 +366,7 @@ async function refreshUsage(){
     el.textContent=
       `本日の画像生成 ${d.image.used}/${d.image.limit}回（残り${Math.max(0,d.image.limit-d.image.used)}回）\n今月の画像生成 ${d.monthlyImage?.used ?? "未取得"}回（記録開始以降）\n月間API予算 $5（OpenAI組織全体）／ 着用画像 Low\nコーデ提案 ${d.style.used}/${d.style.limit}回 ／ 服のAI認識 ${d.analyze?.used??0}/${d.analyze?.limit??50}回 ／ 背景除去 ${d.background?.used??0}/${d.background?.limit??8}回（日本時間）`;
 
-    if(styleButton){
+    if(styleButton&&!stylingBusy){
       const reached=d.style.used>=d.style.limit;
       styleButton.disabled=reached;
       styleButton.textContent=reached
@@ -476,30 +477,39 @@ document.getElementById('restoreOriginal').onclick=()=>{
 };
 
 document.getElementById('makeLooks').onclick=async()=>{
+  if(stylingBusy)return;
   const allMode=document.getElementById('useAllItems').checked;
-  const chosen=allMode?items:items.filter(x=>selected.has(x.id));
+  const chosen=items.slice();
+  const required=allMode?[]:chosen.filter(x=>selected.has(x.id)).map(x=>x.id);
+  const styleValue=document.getElementById('styleSelect').value, sceneValue=document.getElementById('sceneSelect').value;
+  if(!allMode&&!required.length){alert('必ず着たい服を選んでください。');return;}
+  if(!confirm('AIコーデ提案1回と着用画像最大2枚を生成します。API料金が発生します。続けますか？'))return;
   const target=document.getElementById('looks');
   const button=document.getElementById('makeLooks');
   target.innerHTML='';
-  if(chosen.length>80){target.textContent='一度に提案できる服は80着までです。クローゼットから使いたい服を選択してください。';return}if(!chosen.length){target.innerHTML='<div class="panel">先にクローゼットへ服を登録してください。</div>';return}
-  button.disabled=true;button.textContent='AIがコーデを考えています…';
-  target.innerHTML='<div class="panel">選んだ服の色・カテゴリー・シルエットをもとに、3パターンを考えています。少し待ってね。</div>';
+  if(chosen.length>80){target.textContent='現在のAIは80着まで対応しています。';return}if(!chosen.length){target.innerHTML='<div class="panel">先にクローゼットへ服を登録してください。</div>';return}
+  stylingBusy=true;button.disabled=true;button.textContent='AIがコーデを考えています…';
+  target.innerHTML='<div class="panel">クローゼット全体から着こなしを考えています。続いて着用画像を生成します。</div>';
   try{
     const response=await apiFetch('https://wardrobe-ai.matsuhomitsru.workers.dev/style',{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         clothes:chosen.map(x=>({id:x.id,name:x.name,category:x.category,color:x.color||'',brand:x.brand||'',season:x.season||'',memo:x.memo||''})),
-        style:document.getElementById('styleSelect').value,
-        occasion:document.getElementById('sceneSelect').value
+        style:styleValue,
+        occasion:sceneValue+'。必須着用ID: '+JSON.stringify(required)+'。必須IDを全て含め、全登録服から不足するトップス・インナー・パンツ・靴・小物を季節と相性に応じて補完。実在する登録IDのみ使用。必須服だけで終わらせず、適切な追加服があれば必ず追加。重複する組み合わせは禁止。最大2案、無理に増やさない。未登録の靴は参考と明記。',
+        requiredItemIds:required,maxOutfits:2
       })
     });
     const result=await response.json();
     if(!response.ok||!result.success)throw new Error(result.message||result.details||result.error||'AIとの通信に失敗しました。');
-    const outfits=result.data?.outfits;
+    const raw=result.data?.outfits;
+    const seen=new Set();
+    const outfits=(Array.isArray(raw)?raw:[]).filter(o=>{const ids=o.itemIds;if(!Array.isArray(ids)||ids.length<2||ids.length>6||new Set(ids).size!==ids.length||!ids.every(id=>chosen.some(x=>x.id===id))||!required.every(id=>ids.includes(id)))return false;const cats=ids.map(id=>chosen.find(x=>x.id===id).category);if(!cats.includes('パンツ')||!cats.some(c=>c==='トップス'||c==='インナー'))return false;const key=ids.slice().sort().join('|');if(seen.has(key))return false;seen.add(key);return true;}).slice(0,2);
     await refreshUsage();
-    if(!Array.isArray(outfits)||!outfits.length)throw new Error('AIからコーディネートが返ってきませんでした。');
+    if(!Array.isArray(outfits)||!outfits.length)throw new Error('必須服と全身の組み合わせ条件を満たす提案がありませんでした。選択した服や登録内容を確認してください。');
     target.innerHTML='';
-    outfits.slice(0,3).forEach((outfit,i)=>{
+    const autoImages=[];
+    outfits.forEach((outfit,i)=>{
       const div=document.createElement('div');div.className='look';
       const title=document.createElement('h3');title.textContent=`LOOK 0${i+1} / ${outfit.title||'コーディネート'}`;
       const concept=document.createElement('p');concept.textContent=outfit.concept||'';
@@ -523,6 +533,7 @@ document.getElementById('makeLooks').onclick=async()=>{
         imageBtn.textContent='本日の画像生成上限に達しました';
       }
       imageBtn.onclick=async()=>{
+        if(imageBtn.disabled)return;
         if(generatedImageId){generatedBox.classList.remove('hidden');generatedBox.scrollIntoView({behavior:'smooth'});return;}
         const originalText=imageBtn.textContent;imageBtn.disabled=true;imageBtn.textContent='画像を生成中…';
         try{
@@ -533,8 +544,8 @@ document.getElementById('makeLooks').onclick=async()=>{
             method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({
               clothes:outfitItems.map((x,index)=>({name:x.name,category:x.category,color:x.color||'',brand:x.brand||'',memo:x.memo||'',photo:photos[index]})),
-              style:document.getElementById('styleSelect').value,
-              occasion:document.getElementById('sceneSelect').value,
+              style:styleValue,
+              occasion:sceneValue,
               outfitTitle:outfit.title||'コーディネート',
               concept:outfit.concept||'',
               styling:outfit.styling||''
@@ -548,8 +559,8 @@ document.getElementById('makeLooks').onclick=async()=>{
           await imageReq('readwrite',s=>s.put({id:generatedImageId,dataUrl:result.imageDataUrl,created:Date.now(),title:outfit.title||'コーディネート'}));
           generatedBox.classList.remove('hidden');
           refreshUsage();
-          generatedBox.scrollIntoView({behavior:'smooth',block:'nearest'});
-        }catch(error){alert(error.message||'画像生成に失敗しました。');}
+          if(!autoRunning)generatedBox.scrollIntoView({behavior:'smooth',block:'nearest'});
+        }catch(error){imageBtn.title=error.message||'画像生成に失敗しました。';const note=document.createElement('p');note.textContent='画像生成失敗：'+imageBtn.title;generatedBox.after(note);if(!autoRunning)alert(imageBtn.title);}
         finally{
           const reached=!!(usageData && usageData.image.used>=usageData.image.limit);
           imageBtn.disabled=reached;
@@ -558,16 +569,20 @@ document.getElementById('makeLooks').onclick=async()=>{
             : (generatedImageId?'保存済み画像を見る':originalText);
         }
       };
-      const save=document.createElement('button');save.textContent='☆ お気に入りに保存';save.onclick=()=>{const record={id:crypto.randomUUID(),title:outfit.title||`LOOK 0${i+1}`,names,itemIds:validIds,styling:outfit.styling||'',concept:outfit.concept||'',style:document.getElementById('styleSelect').value,occasion:document.getElementById('sceneSelect').value,imageId:generatedImageId,note:'',created:Date.now()};favorites.unshift(record);localStorage.setItem(FAV_KEY,JSON.stringify(favorites));save.textContent='✓ 保存済み';save.classList.add('saved');renderFavorites();renderLookbook()};
+      let autoRunning=false;
+      const save=document.createElement('button');save.textContent='☆ お気に入りに保存';save.onclick=()=>{const record={id:crypto.randomUUID(),title:outfit.title||`LOOK 0${i+1}`,names,itemIds:validIds,styling:outfit.styling||'',concept:outfit.concept||'',style:styleValue,occasion:sceneValue,imageId:generatedImageId,note:'',created:Date.now()};favorites.unshift(record);localStorage.setItem(FAV_KEY,JSON.stringify(favorites));save.textContent='✓ 保存済み';save.classList.add('saved');renderFavorites();renderLookbook()};
       actions.append(imageBtn,save);
       detail.append(pieces);div.append(title,itemImages,concept,detail,generatedBox,actions);target.appendChild(div);
+      imageBtn.disabled=true;save.disabled=true;autoImages.push(async()=>{try{await refreshUsage();if(!usageData||usageData.image.used>=usageData.image.limit){imageBtn.textContent='画像生成枠がありません';return;}autoRunning=true;imageBtn.disabled=false;await imageBtn.onclick();}finally{autoRunning=false;save.disabled=false;}});
     });
+    for(const run of autoImages){button.disabled=true;await run();}
   }catch(error){
     target.innerHTML='';const box=document.createElement('div');box.className='panel';
     const msg=document.createElement('p');msg.textContent='AI提案を取得できませんでした。';
     const detail=document.createElement('p');detail.textContent=error.message||'通信エラー';detail.style.color='#a22';detail.style.fontSize='12px';
     box.append(msg,detail);target.appendChild(box);
   }finally{
+    stylingBusy=false;
     const reached=!!(usageData && usageData.style.used>=usageData.style.limit);
     button.disabled=reached;
     button.textContent=reached
@@ -669,7 +684,7 @@ const missingNav=document.querySelector('nav button[data-page="shoppingPage"]');
 
 <script>
 (() => {
-  const current = '17.2';
+  const current = '17.2.1';
   const root = new URL('./', location.href);
   let checking = false;
   let latest = null;
@@ -688,7 +703,7 @@ const missingNav=document.querySelector('nav button[data-page="shoppingPage"]');
       const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('version unavailable');
       const d=await r.json();if(typeof d.version!=='string'||!/^\d+(\.\d+)*$/.test(d.version))throw Error('invalid version');
       if(newer(d.version,current)){latest=d.version;msg.textContent='新しいバージョン '+(d.label||latest)+' があります';panel.style.display='block';}
-      else if(manual)alert('現在のバージョン：v2.2'+'（最新版）');
+      else if(manual)alert('現在のバージョン：v2.2.1'+'（最新版）');
     }catch(e){if(manual)alert('更新を確認できませんでした。時間をおいて再試行してください。');}finally{checking=false;}
   }
   btn.onclick=()=>{if(!latest)return;const u=new URL('index.html',root);u.searchParams.set('v',latest);u.searchParams.set('_',Date.now());location.replace(u.href);};
